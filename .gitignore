@@ -1,0 +1,27 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.dart_tool/
+build/
+.next/
+*.jks
+*.keystore
+*.pem
+assets/brand/incoming/*.zip
+# Orqen cloud build exclusions
+.orqen/artifacts/
+.orqen/imports/
+apk/
+*.apk
+*.apk.sha256
+*.aab
+.gradle/
+.idea/
+local.properties
+.signing/
+*.bks
+*.p12
+*.pfx
+*.pk8
+*.key

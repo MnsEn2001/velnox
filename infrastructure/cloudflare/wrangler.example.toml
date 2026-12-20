@@ -1,0 +1,18 @@
+name = "velnox-api"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+[env.staging]
+name = "velnox-api-staging"
+[env.staging.vars]
+APP_ENV = "staging"
+[[env.staging.r2_buckets]]
+binding = "MEDIA"
+bucket_name = "velnox-media-staging"
+[[env.staging.queues.producers]]
+binding = "EVENTS"
+queue = "velnox-events-staging"
+[[env.staging.hyperdrive]]
+binding = "DB"
+id = "REPLACE_WITH_STAGING_HYPERDRIVE_ID"
+# Add production bindings separately; secrets via wrangler secret put.

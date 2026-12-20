@@ -1,0 +1,2 @@
+# Infrastructure templates
+Templates are not deployable until Agent implements services, replaces resource IDs, validates provider versions and tests. Provision with least privilege; use wrangler environments and separate secrets. Commands after implementation: pnpm exec wrangler deploy --env staging; pnpm exec wrangler pages deploy out --project-name <staging-project>; OpenNext build/deploy via pinned package scripts. Run dry-run and preview before deploy. Do not run production automatically.
