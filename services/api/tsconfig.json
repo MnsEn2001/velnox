@@ -13,5 +13,6 @@
       "@velnox/business-core": ["../../packages/business-core/src/index.ts"]
     }
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/integration-old/**"]
 }

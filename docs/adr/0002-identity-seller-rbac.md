@@ -1,6 +1,6 @@
 # ADR 0002 — Identity, seller และ RBAC (V01-01 design)
 
-- สถานะ: Implemented (foundation slice) — ยังไม่ผ่าน typecheck/test และยังไม่รัน migration 0003 กับ DB จริง
+- สถานะ: Implemented (foundation slice) — แก้บั๊ก buyer role และ seller owner guard แล้ว; มี integration test แยก แต่ยังไม่ผ่าน typecheck/test และยังไม่รัน migration 0003/0004 กับ DB จริง
 - ที่มา: docs/04-permissions.md, docs/modules/auth.md, packages/business-core/src/permissions.ts, database/migrations/0002_identity_foundation.sql
 
 ## บริบท
@@ -44,3 +44,11 @@ Foundation slice แรกมี register/login/refresh/logout, session rotation
 - ยังไม่ได้รัน typecheck, unit test หรือ migration กับ PostgreSQL จริงในสภาพแวดล้อมนี้
 - ต้องอัปเดต `contracts/openapi.yaml`, เขียน unit test (นโยบาย OTP/reset/TOTP/state machine) และ integration test กับ DB เมื่อมี runtime/CI
 - Rate limit ระดับ endpoint พึ่ง gateway Worker + ตัวนับ attempts ในตาราง; ต้องทดสอบร่วมกับ gateway ใน staging
+
+## อัปเดตหลังรีวิว (แก้บั๊กและเพิ่ม integration test)
+- แก้ `AuthService.register` ให้เพิ่ม platform role `buyer` ใน `user_roles` ภายใน transaction เดียวกับการสมัคร และเพิ่ม `database/migrations/0004_identity_buyer_backfill.sql` สำหรับบัญชีเดิม
+- `SellerService.acceptInvitation` ปฏิเสธด้วย `CONFLICT` (`store owner membership cannot be changed by invitation`) เมื่อผู้รับเป็น `seller_owner` ของร้านนั้น เพื่อไม่ให้คำเชิญเปลี่ยนหรือลดสิทธิ์เจ้าของ
+- เพิ่ม integration test แยกจาก unit test: `services/api/src/identity-role.integration.test.ts` และ `services/api/src/identity-seller.integration.test.ts` พร้อม helper `services/api/src/db-context.ts`, `services/api/src/db-fixtures.ts`
+- สคริปต์: `pnpm --filter @velnox/api run test:integration` (หรือ `pnpm run test:integration` จาก root) — ต้องมี `TEST_DATABASE_URL` ที่ชี้ฐานข้อมูลทดสอบซึ่ง apply migration `0001`–`0004` แล้ว; ถ้าไม่ตั้งจะ fail ทันทีและไม่รันข้าม
+- ยังไม่ได้รัน typecheck, unit test, integration test หรือ migration `0003`/`0004` กับ PostgreSQL จริง; ยังไม่มี `pnpm-lock.yaml` และ Production ยังปิด
+- ข้อจำกัด toolchain: workflow ตั้ง Node 22 + pnpm 9.15.0 แต่ Orqen runtime ที่ติดตั้งรอบก่อนเป็น Node v24.19.0 + pnpm 10.11.0 — ต้องตัดสินใจ pin หรืออัปเดต CI ให้ตรงกันก่อนสร้าง lockfile

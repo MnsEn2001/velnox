@@ -117,6 +117,11 @@ export class AuthService {
         [userId, email, displayName, passwordHash],
       );
       if (inserted.rowCount === 0) return; // อีเมลซ้ำ: ไม่เปิดเผย
+      await client.query(
+        `INSERT INTO user_roles (user_id, role) VALUES ($1, 'buyer')
+         ON CONFLICT (user_id, role) DO NOTHING`,
+        [userId],
+      );
 
       for (const [type, version] of [
         ["terms", consents.termsVersion],

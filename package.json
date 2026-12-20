@@ -9,6 +9,7 @@
   "scripts": {
     "typecheck": "pnpm -r --if-present run typecheck",
     "test": "pnpm -r --if-present run test",
+    "test:integration": "pnpm -r --if-present run test:integration",
     "build": "pnpm -r --if-present run build",
     "ci:verify": "pnpm run typecheck && pnpm run test",
     "migrate": "pnpm --filter @velnox/database run migrate",

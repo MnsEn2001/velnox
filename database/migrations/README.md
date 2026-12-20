@@ -10,6 +10,10 @@
 - กลยุทธ์ production: expand/contract — ห้าม DROP/DELETE แบบทำลายข้อมูลใน migration เดียว ให้เพิ่มคอลัมน์/ตารางก่อน แล้วค่อยเก็บกวาดภายหลังพร้อม backup
 - ทุก migration ต้องมีบันทึก rollback แบบ manual (forward-only) ด้านล่าง
 
+## 0004_identity_buyer_backfill.sql
+- Forward-only: เติม platform role `buyer` ใน `user_roles` ให้ผู้ใช้เดิมที่ยังไม่มี (idempotent ด้วย `ON CONFLICT (user_id, role) DO NOTHING`) — แก้บั๊กบัญชีเดิมที่สมัครก่อน `AuthService.register` จะเพิ่ม buyer role
+- Rollback: ไม่แนะนำให้ลบ buyer ออกจากบัญชีเดิม; หากจำเป็นใน staging ให้ลบแถว `user_roles` ที่ role = 'buyer' และ granted_at ที่ migration สร้าง เฉพาะผู้ใช้ที่ตรวจแล้วว่าไม่ควรได้ role นี้ แล้วลบชื่อไฟล์ออกจาก `schema_migrations`
+
 ## 0003_identity_seller.sql
 - Expand: ตาราง `email_verification_tokens`, `phone_verification_codes`, `password_reset_tokens`, `user_mfa`, `mfa_recovery_codes`, `mfa_challenges`, `store_invitations`; ขยาย `stores` (สถานะ `draft`/`rejected`/`closed`, timestamps, reviewer, reason, trigger updated_at) และ default status เป็น `draft`; เพิ่มคอลัมน์ `sessions.mfa_verified`; เพิ่ม index `stores_owner_idx` และ `store_members_user_idx`
 - หมายเหตุ: `ALTER TABLE stores DROP CONSTRAINT IF EXISTS stores_status_check` แล้วสร้างใหม่ — แถวเดิมที่มีสถานะ `pending`/`approved`/`suspended` ยังผ่าน check ใหม่

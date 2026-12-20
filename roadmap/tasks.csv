@@ -2,8 +2,8 @@
 V00-01,Foundation,"Design architecture, brand inventory, repo, CI, environments",,ADR and contracts reviewed,planned
 V00-02,Foundation,"Implement architecture, brand inventory, repo, CI, environments",V00-01,Real implementation and migrations where needed,in_progress
 V00-03,Foundation,"Verify architecture, brand inventory, repo, CI, environments",V00-02,Tests and evidence recorded,planned
-V01-01,Identity,"Design auth, seller, permissions",V00-03,ADR and contracts reviewed,planned
-V01-02,Identity,"Implement auth, seller, permissions",V01-01,Real implementation and migrations where needed,planned
+V01-01,Identity,"Design auth, seller, permissions",V00-03,ADR and contracts reviewed,in_progress
+V01-02,Identity,"Implement auth, seller, permissions",V01-01,Real implementation and migrations where needed,in_progress
 V01-03,Identity,"Verify auth, seller, permissions",V01-02,Tests and evidence recorded,planned
 V02-01,Marketplace,"Design catalog, checkout, shipping",V01-03,ADR and contracts reviewed,planned
 V02-02,Marketplace,"Implement catalog, checkout, shipping",V02-01,Real implementation and migrations where needed,planned

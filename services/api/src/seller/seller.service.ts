@@ -438,6 +438,15 @@ export class SellerService {
         throw new VelnoxError("CONFLICT", "store is closed");
       }
 
+      // คำเชิญเปลี่ยนได้เฉพาะสมาชิกที่ไม่ใช่เจ้าของร้าน
+      const { rows: existingMembers } = await q.query<{ role: string }>(
+        "SELECT role FROM store_members WHERE store_id = $1 AND user_id = $2 FOR UPDATE",
+        [invite.store_id, actor.userId],
+      );
+      if (existingMembers[0]?.role === "seller_owner") {
+        throw new VelnoxError("CONFLICT", "store owner membership cannot be changed by invitation");
+      }
+
       await q.query(
         `INSERT INTO store_members (store_id, user_id, role, invited_by)
          VALUES ($1, $2, $3, $4)

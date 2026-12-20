@@ -17,7 +17,18 @@
 | apps/mobile: Flutter skeleton (health check ผ่าน API จริง), theme tokens รออนุมัติ, widget/unit tests | implemented (ยังไม่ผ่าน flutter analyze/test) | ยังไม่มี commit | `check_syntax` ผ่านกับ pubspec.yaml และ analysis_options.yaml; ไม่ได้รัน `flutter analyze`/`flutter test` | ต้องมี Flutter SDK; ยังไม่มี platform folders android/ios (workflow จะรัน flutter create ให้) |
 | โลโก้/แบรนด์ (`velnox-logo-pack/`) | implemented ในแอป Flutter: โลโก้ horizontal light จากแพ็ก + สีแบรนด์ใน tokens + asset ใน pubspec + widget test | ยังไม่มี commit | `check_syntax` ผ่านกับ `apps/mobile/pubspec.yaml` เท่านั้น (YAML structure); ไม่ได้รัน flutter analyze/test | app icons, favicon, social ยังไม่ติดตั้ง: platform folders สร้างตอน CI และ web apps ยังเป็น scaffold; ไม่ได้คำนวณ SHA256 ครบทุกไฟล์ (ไม่มี shell) |
 
-## รอบล่าสุด: Identity, seller และ RBAC (ADR 0002)
+## รอบล่าสุด: แก้บั๊ก Identity/Seller และเพิ่ม integration test
+- แก้ `AuthService.register` ให้บันทึก platform role `buyer` ใน `user_roles` และเพิ่ม `database/migrations/0004_identity_buyer_backfill.sql` (backfill ผู้ใช้เดิม, idempotent)
+- เพิ่ม guard ใน `SellerService.acceptInvitation`: ถ้าผู้รับคำเชิญเป็น `seller_owner` ของร้านนั้น ให้ตอบ `CONFLICT` เพื่อไม่ให้คำเชิญเปลี่ยน role เจ้าของ
+- เพิ่ม integration test แยก: `services/api/src/identity-role.integration.test.ts` และ `services/api/src/identity-seller.integration.test.ts` พร้อม helper `services/api/src/db-context.ts`, `services/api/src/db-fixtures.ts`
+- เพิ่ม/แก้ config: `services/api/vitest.integration.config.mjs` (ต้องมี `TEST_DATABASE_URL`, ไม่ข้ามเงียบ), `services/api/package.json` script `test:integration`, root `package.json` script `test:integration`, `services/api/tsconfig.json` exclude `src/integration-old`
+- อัปเดต `services/api/README.md`, `tests/README.md`, `docs/adr/0002-identity-seller-rbac.md`, `database/migrations/README.md`, `roadmap/tasks.csv` (V01-01/V01-02 = in_progress)
+- ยังไม่ได้รัน typecheck/unit/integration test หรือ migration `0003`/`0004` กับ PostgreSQL จริง; ยังไม่มี `pnpm-lock.yaml`; Production ยังปิด
+- ตรวจ syntax ผ่าน (`check_syntax` เท่านั้น ไม่ได้ execute): `services/api/vitest.integration.config.mjs`, `services/api/vitest.config.mjs`, `services/api/tsconfig.json`, `package.json`, `services/api/package.json`
+- หมายเหตุ: `services/api/src/integration-old` เป็นไฟล์เก่าจาก attempt ก่อนหน้า ถูก exclude จาก tsconfig และไม่อยู่ใน glob ของ integration test — ควรลบด้วย shell เมื่อทำได้
+- ข้อจำกัด toolchain: CI ตั้ง Node 22 + pnpm 9.15.0 แต่ Orqen runtime ที่ติดตั้งรอบก่อนเป็น Node v24.19.0 + pnpm 10.11.0 — ต้องตัดสินใจ pin หรืออัปเดต CI ก่อนสร้าง lockfile
+
+## รอบก่อนหน้า: Identity, seller และ RBAC (ADR 0002)
 - เพิ่ม migration `database/migrations/0003_identity_seller.sql`: ตารางยืนยันอีเมล/เบอร์โทร, รีเซ็ตรหัสผ่าน, MFA (`user_mfa`, `mfa_recovery_codes`, `mfa_challenges`), คำเชิญพนักงานร้าน, ฟิลด์สถานะร้าน และ `sessions.mfa_verified` (ยังไม่รันกับ DB จริง)
 - เพิ่ม `mfa-crypto.ts` (AES-256-GCM เข้ารหัส secret TOTP), `totp.ts`, `verification-policy.ts` พร้อม unit tests — ยังไม่ได้รัน vitest
 - ขยาย AuthService: login คืน MFA challenge เมื่อบัญชีเปิด MFA, `mfa` claim ใน access token (คงค่าตอน refresh), เพิกถอนทุก session เมื่อรีเซ็ตรหัสผ่าน; เพิ่ม AuthAccountService และ MfaService
@@ -27,7 +38,7 @@
 - ยังไม่ได้รัน typecheck/unit/integration test, ยังไม่ได้รัน migration 0003 กับ PostgreSQL/Neon, ยังไม่มี commit; Production ยังปิด
 
 ## ข้อจำกัดที่ตรวจพบในสภาพแวดล้อมนี้
-- ไม่มี shell/build runtime: รันได้เฉพาะ `check_syntax` (รองรับ .js/.mjs/.cjs/.py/.json/.yaml/.yml เท่านั้น — ไม่รองรับ .ts/.dart)
+- Orqen runtime มี Node.js v24.19.0, npm 11.17.0, pnpm 10.11.0 (ติดตั้งรอบก่อน) แต่ lane เครื่องมือไฟล์ยังไม่มีคำสั่งรัน shell/typecheck/vitest; ตรวจได้เฉพาะ `check_syntax` (.js/.mjs/.cjs/.py/.json/.yaml/.yml — ไม่รองรับ .ts/.dart)
 - `pnpm-lock.yaml` ยังไม่มี จึงยังรัน `pnpm install --frozen-lockfile` ใน CI ไม่ได้
 - ไม่สามารถเขียนโฟลเดอร์ `.github` ได้ผ่าน tools (protected dot paths) — ดู `infrastructure/github/README.md`
 - ยังไม่มี secrets/vars ของ Cloudflare, Neon, Android keystore, iOS signing และ App Store Connect
