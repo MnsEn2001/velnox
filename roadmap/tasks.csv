@@ -1,6 +1,6 @@
 ﻿id,phase,task,depends_on,acceptance,status
 V00-01,Foundation,"Design architecture, brand inventory, repo, CI, environments",,ADR and contracts reviewed,planned
-V00-02,Foundation,"Implement architecture, brand inventory, repo, CI, environments",V00-01,Real implementation and migrations where needed,planned
+V00-02,Foundation,"Implement architecture, brand inventory, repo, CI, environments",V00-01,Real implementation and migrations where needed,in_progress
 V00-03,Foundation,"Verify architecture, brand inventory, repo, CI, environments",V00-02,Tests and evidence recorded,planned
 V01-01,Identity,"Design auth, seller, permissions",V00-03,ADR and contracts reviewed,planned
 V01-02,Identity,"Implement auth, seller, permissions",V01-01,Real implementation and migrations where needed,planned
@@ -26,8 +26,8 @@ V07-03,Intelligence,"Verify ai, recommendations",V07-02,Tests and evidence recor
 V08-01,Launch,"Design company, security, operations, pilot",V07-03,ADR and contracts reviewed,planned
 V08-02,Launch,"Implement company, security, operations, pilot",V08-01,Real implementation and migrations where needed,planned
 V08-03,Launch,"Verify company, security, operations, pilot",V08-02,Tests and evidence recorded,planned
-M-auth,Module,"สมัคร/เข้าสู่ระบบ OTP หรือ password, verify email/phone, session rotation, revoke, reset, MFA admin, consent version",Relevant phase design,ผู้ถูกระงับเข้าไม่ได้; refresh reuse ถูกตรวจจับ; ไม่มี enumeration,planned
-M-seller,Module,"สมัครร้าน, เอกสารยืนยันตัวตน, บัญชีรับเงิน, ตรวจอนุมัติ, staff invitation, permission, ปิดร้าน",Relevant phase design,ร้านที่ไม่อนุมัติขายไม่ได้; staff ข้ามร้านไม่ได้,planned
+M-auth,Module,"สมัคร/เข้าสู่ระบบ OTP หรือ password, verify email/phone, session rotation, revoke, reset, MFA admin, consent version",Relevant phase design,ผู้ถูกระงับเข้าไม่ได้; refresh reuse ถูกตรวจจับ; ไม่มี enumeration,in_progress
+M-seller,Module,"สมัครร้าน, เอกสารยืนยันตัวตน, บัญชีรับเงิน, ตรวจอนุมัติ, staff invitation, permission, ปิดร้าน",Relevant phase design,ร้านที่ไม่อนุมัติขายไม่ได้; staff ข้ามร้านไม่ได้,in_progress
 M-catalog,Module,"หมวด, SKU, variant, รูป, ราคา, draft/publish, moderation, stock movement, bulk import",Relevant phase design,ราคาติดลบไม่ได้; สินค้าถูกระงับไม่ปรากฏ; stock ไม่ติดลบ,planned
 M-checkout,Module,"ตะกร้าหลายร้าน, quote TTL, server pricing, คูปอง, shipping quote, reserve stock, parent order/suborders",Relevant phase design,ซื้อ SKU สุดท้ายพร้อมกันได้เพียงหนึ่งราย; retry ไม่สร้างออเดอร์ซ้ำ,planned
 M-payment,Module,"PromptPay/card ผ่าน licensed PSP, payment intent, webhook, reconciliation, partial refund, chargeback",Relevant phase design,ลายเซ็นผิดถูกปฏิเสธ; duplicate webhook ไม่ลงบัญชีซ้ำ,planned
@@ -43,6 +43,6 @@ M-admin,Module,"RBAC, moderation queue, seller approval, fraud flags, audit, sup
 M-ai,Module,"search assistant, product draft, support retrieval, moderation triage, recommendation ranking, opt-out",Relevant phase design,AI ไม่อนุมัติ payout หรือ refund เอง; redact PII; fallback เมื่อ provider ล่ม,planned
 CF-01,Cloudflare,Provision isolated Cloudflare environments,V00-01,Resource inventory and access review,planned
 CF-02,Cloudflare,Runtime compatibility POC,CF-01,"SSR, NestJS origin, Neon, DO, queues smoke evidence",planned
-CF-03,Cloudflare,Configure CI and staging deployment,CF-02,Verified workflow run and rollback,planned
+CF-03,Cloudflare,Configure CI and staging deployment,CF-02,Verified workflow run and rollback,in_progress
 CF-04,Cloudflare,Configure mobile signing,CF-03,APK update and iOS TestFlight evidence,planned
 CF-05,Cloudflare,Production readiness,CF-04,All docs/20 gates and owner approval,planned

@@ -1,0 +1,71 @@
+# คัดลอกไปที่ .github/workflows/workers-deploy.yml
+# Deploy Cloudflare Workers: push main -> staging; production ต้องรันผ่าน production-release.yml เท่านั้น
+name: Workers deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/gateway/**"
+      - "packages/business-core/**"
+      - "infrastructure/github/workflows/workers-deploy.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        type: choice
+        options: [staging]
+        default: staging
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workers-deploy-${{ inputs.environment || 'staging' }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "22"
+  PNPM_VERSION: "9.15.0"
+
+jobs:
+  deploy-gateway:
+    name: Test and deploy gateway Worker (staging)
+    runs-on: ubuntu-latest
+    environment: staging
+    env:
+      WRANGLER_ENV: ${{ inputs.environment || 'staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: Install dependencies (locked)
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck and test gateway
+        run: |
+          pnpm --filter @velnox/gateway run typecheck
+          pnpm --filter @velnox/gateway run test
+      - name: Deploy gateway Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GATEWAY_SERVICE_TOKEN: ${{ secrets.GATEWAY_SERVICE_TOKEN_STAGING }}
+          ORIGIN_URL: ${{ vars.STAGING_ORIGIN_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "Cloudflare credentials are missing" >&2
+            exit 1
+          fi
+          pnpm --filter @velnox/gateway exec wrangler deploy --env "$WRANGLER_ENV"
+          printf '%s' "$GATEWAY_SERVICE_TOKEN" | pnpm --filter @velnox/gateway exec wrangler secret put GATEWAY_SERVICE_TOKEN --env "$WRANGLER_ENV"
+          printf '%s' "$ORIGIN_URL" | pnpm --filter @velnox/gateway exec wrangler secret put ORIGIN_URL --env "$WRANGLER_ENV"
+      - name: Smoke test staging
+        env:
+          STAGING_BASE_URL: ${{ vars.STAGING_API_BASE_URL }}
+        run: pnpm run smoke:staging

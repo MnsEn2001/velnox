@@ -9,6 +9,585 @@ paths:
       responses:
         '200':
           description: Service health
+  /v1/health/ready:
+    get:
+      operationId: healthReady
+      responses:
+        '200':
+          description: Service and database readiness
+        '503':
+          description: Dependency unavailable
+  /v1/auth/register:
+    post:
+      operationId: authRegister
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, consents]
+              properties:
+                email: {type: string, format: email}
+                password: {type: string, minLength: 10, maxLength: 128}
+                displayName: {type: string, maxLength: 80}
+                consents:
+                  type: object
+                  required: [termsVersion, privacyVersion]
+                  properties:
+                    termsVersion: {type: string}
+                    privacyVersion: {type: string}
+      responses:
+        '202':
+          description: Accepted (same response whether or not the email already exists)
+        '400':
+          description: Validation failed
+  /v1/auth/login:
+    post:
+      operationId: authLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string, format: email}
+                password: {type: string}
+      responses:
+        '200':
+          description: Access and refresh token pair
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '401':
+          description: Invalid credentials (generic, no account enumeration)
+  /v1/auth/refresh:
+    post:
+      operationId: authRefresh
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: {type: string}
+      responses:
+        '200':
+          description: Rotated token pair
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenPair'
+        '401':
+          description: Invalid refresh token; reuse revokes the whole token family
+  /v1/auth/logout:
+    post:
+      operationId: authLogout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: {type: string}
+      responses:
+        '200':
+          description: Session revoked (idempotent)
+  /v1/auth/email/verify/request:
+    post:
+      operationId: requestEmailVerification
+      security: [{bearerAuth: []}]
+      responses:
+        '202':
+          description: Accepted (no enumeration; token sent via outbox, never returned)
+  /v1/auth/email/verify/confirm:
+    post:
+      operationId: confirmEmailVerification
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: {type: string}
+      responses:
+        '200': {description: Email verified}
+        '400': {description: Invalid or expired token}
+  /v1/auth/phone/verify/request:
+    post:
+      operationId: requestPhoneVerification
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone: {type: string, pattern: '^\+[1-9]\d{7,14}$'}
+      responses:
+        '202':
+          description: Accepted (no enumeration; code sent via outbox, never returned)
+        '400': {description: Invalid phone}
+  /v1/auth/phone/verify/confirm:
+    post:
+      operationId: confirmPhoneVerification
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, pattern: '^\d{6}$'}
+      responses:
+        '200': {description: Phone verified}
+        '400': {description: Invalid or expired code}
+  /v1/auth/password/forgot:
+    post:
+      operationId: forgotPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: {type: string, format: email}
+      responses:
+        '202':
+          description: Accepted (same response whether or not the account exists)
+  /v1/auth/password/reset:
+    post:
+      operationId: resetPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, newPassword]
+              properties:
+                token: {type: string}
+                newPassword: {type: string}
+      responses:
+        '200':
+          description: Password changed; all existing sessions revoked
+        '400': {description: Invalid or expired token, or weak password}
+  /v1/auth/sessions:
+    get:
+      operationId: listSessions
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Caller active sessions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string, format: uuid}
+                        status: {type: string}
+                        createdAt: {type: string, format: date-time}
+                        expiresAt: {type: string, format: date-time}
+                        revokedAt: {type: [string, 'null'], format: date-time}
+                        current: {type: boolean}
+  /v1/auth/sessions/{sessionId}:
+    delete:
+      operationId: revokeSession
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200': {description: Session revoked}
+        '404': {description: Session not found for this account}
+  /v1/auth/sessions/revoke-all:
+    post:
+      operationId: revokeAllSessions
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: All active sessions revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  revoked: {type: integer}
+  /v1/auth/consents:
+    get:
+      operationId: listConsents
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Caller consent history
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        type: {type: string}
+                        version: {type: string}
+                        grantedAt: {type: string, format: date-time}
+                        revokedAt: {type: [string, 'null'], format: date-time}
+    post:
+      operationId: grantConsent
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [consentType, version]
+              properties:
+                consentType: {type: string}
+                version: {type: string}
+      responses:
+        '200': {description: Consent recorded}
+        '400': {description: Unsupported consent type or version}
+  /v1/auth/mfa/enroll:
+    post:
+      operationId: enrollMfa
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: TOTP secret + recovery codes shown once (secret stored encrypted)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  secret: {type: string}
+                  otpauthUri: {type: string}
+                  recoveryCodes:
+                    type: array
+                    items: {type: string}
+        '409': {description: MFA already active}
+  /v1/auth/mfa/activate:
+    post:
+      operationId: activateMfa
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, pattern: '^\d{6}$'}
+      responses:
+        '200': {description: MFA active}
+        '400': {description: Invalid authenticator code}
+  /v1/auth/mfa/verify:
+    post:
+      operationId: verifyMfaChallenge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challengeToken, code]
+              properties:
+                challengeToken: {type: string}
+                code: {type: string, description: 6-digit TOTP or recovery code}
+      responses:
+        '200':
+          description: Token pair with mfa=true
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TokenPair'}
+        '401': {description: Invalid MFA challenge or code}
+  /v1/auth/mfa/disable:
+    post:
+      operationId: disableMfa
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, pattern: '^\d{6}$'}
+      responses:
+        '200': {description: MFA disabled and recovery codes deleted}
+        '400': {description: Invalid authenticator code}
+        '409': {description: MFA is not active}
+  /v1/seller/stores:
+    post:
+      operationId: createStore
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, maxLength: 120}
+                description: {type: string, maxLength: 2000}
+      responses:
+        '201':
+          description: Store created as draft with caller as seller_owner
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Store'}
+    get:
+      operationId: listOwnStores
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Stores the caller is an active member of
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/Store'}
+  /v1/seller/stores/{storeId}:
+    get:
+      operationId: getStore
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Store and caller's store role
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  store: {$ref: '#/components/schemas/Store'}
+                  role: {type: string}
+        '404': {description: Store not found}
+  /v1/seller/stores/{storeId}/submit:
+    post:
+      operationId: submitStore
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Store moved to pending review
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Store'}
+        '403': {description: Missing store.manage.own}
+        '409': {description: Invalid store transition}
+  /v1/seller/stores/{storeId}/close:
+    post:
+      operationId: closeStore
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Store closed (terminal)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Store'}
+  /v1/seller/stores/{storeId}/invitations:
+    get:
+      operationId: listStoreInvitations
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Store invitations (token never returned)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/StoreInvitation'}
+    post:
+      operationId: inviteStoreStaff
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              properties:
+                email: {type: string, format: email}
+                role: {type: string, enum: [seller_catalog_staff, seller_fulfillment_staff]}
+      responses:
+        '201':
+          description: Invitation created (token delivered via outbox only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {type: string, format: uuid}
+                  email: {type: string}
+                  role: {type: string}
+                  expiresAt: {type: string, format: date-time}
+        '403': {description: Missing staff.invite.store for this store}
+  /v1/seller/stores/{storeId}/invitations/{invitationId}:
+    delete:
+      operationId: revokeStoreInvitation
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: invitationId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Invitation invalidated}
+        '404': {description: Pending invitation not found}
+  /v1/seller/stores/{storeId}/staff:
+    get:
+      operationId: listStoreStaff
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Active store members
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        userId: {type: string, format: uuid}
+                        role: {type: string}
+                        joinedAt: {type: string, format: date-time}
+  /v1/seller/stores/{storeId}/staff/{userId}:
+    delete:
+      operationId: removeStoreStaff
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: userId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Staff membership revoked}
+        '404': {description: Staff member not found}
+        '409': {description: Cannot remove owner or self}
+  /v1/seller/invitations/accept:
+    post:
+      operationId: acceptStoreInvitation
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: {type: string}
+      responses:
+        '200':
+          description: Invitation accepted; account email must match invitation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  storeId: {type: string, format: uuid}
+                  role: {type: string}
+        '400': {description: Invalid, expired, consumed or invalidated invitation}
+        '403': {description: Caller email does not match invitation}
+  /v1/admin/stores/{storeId}/approve:
+    post:
+      operationId: approveStore
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StoreReviewRequest'}
+      responses:
+        '200':
+          description: Store approved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Store'}
+  /v1/admin/stores/{storeId}/reject:
+    post:
+      operationId: rejectStore
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StoreReviewRequest'}
+      responses:
+        '200': {description: Store rejected (reason required)}
+  /v1/admin/stores/{storeId}/suspend:
+    post:
+      operationId: suspendStore
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StoreReviewRequest'}
+      responses:
+        '200': {description: Store suspended (reason required; cannot sell)}
+  /v1/admin/stores/{storeId}/reinstate:
+    post:
+      operationId: reinstateStore
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StoreReviewRequest'}
+      responses:
+        '200': {description: Suspended store reinstated to approved}
   /v1/products:
     get:
       operationId: listProducts
@@ -31,3 +610,61 @@ paths:
                         title: {type: string}
                         priceSatang: {type: integer, minimum: 0}
                   nextCursor: {type: [string, 'null']}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [code, message, requestId, fieldErrors]
+      properties:
+        code: {type: string}
+        message: {type: string}
+        requestId: {type: string}
+        fieldErrors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: {type: string}
+              message: {type: string}
+    TokenPair:
+      type: object
+      required: [accessToken, refreshToken, accessTokenExpiresIn, refreshTokenExpiresIn]
+      properties:
+        accessToken: {type: string}
+        refreshToken: {type: string}
+        accessTokenExpiresIn: {type: integer}
+        refreshTokenExpiresIn: {type: integer}
+    Store:
+      type: object
+      required: [id, ownerId, name, status, canSell]
+      properties:
+        id: {type: string, format: uuid}
+        ownerId: {type: string, format: uuid}
+        name: {type: string}
+        description: {type: [string, 'null']}
+        status: {type: string, enum: [draft, pending, approved, rejected, suspended, closed]}
+        canSell: {type: boolean}
+        submittedAt: {type: [string, 'null'], format: date-time}
+        reviewedAt: {type: [string, 'null'], format: date-time}
+        decisionReason: {type: [string, 'null']}
+        suspendedAt: {type: [string, 'null'], format: date-time}
+        closedAt: {type: [string, 'null'], format: date-time}
+    StoreInvitation:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string, format: email}
+        role: {type: string}
+        expiresAt: {type: string, format: date-time}
+        acceptedAt: {type: [string, 'null'], format: date-time}
+        invalidatedAt: {type: [string, 'null'], format: date-time}
+    StoreReviewRequest:
+      type: object
+      properties:
+        reason: {type: string, maxLength: 500, description: Required for reject/suspend and for superadmin actions}

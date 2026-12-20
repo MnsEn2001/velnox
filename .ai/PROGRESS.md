@@ -1,4 +1,44 @@
 # Progress
-สถานะเริ่มต้น: blueprint only; ยังไม่มีการ build หรือ deploy
+
+สถานะล่าสุด (Foundation slice แรก — ยังไม่มีการ deploy และห้ามเปิด Production):
+- ยังไม่มีการ build หรือ deploy จริงในสภาพแวดล้อมนี้; ทุกอย่างอยู่ระหว่างพัฒนาและรอทดสอบบน CI/staging
+- Production ยังไม่เปิด: ยังไม่ผ่าน gates ทั้งหมดและยังไม่ได้รับอนุมัติจากเจ้าของ
+- ได้รับแพ็กโลโก้จากเจ้าของแล้วที่ `velnox-logo-pack/` (โฟลเดอร์) และนำไปใช้ในแอป Flutter แล้ว: โลโก้แนวนอน light + สีจาก brand guidelines
+
+## สิ่งที่สร้างไว้ในรอบนี้
 | Task | Status | Commit | Test evidence | Blocker |
 |---|---|---|---|---|
+| business-core: money, permissions, states, ledger, events, idempotency | implemented (ยังไม่ผ่าน typecheck/test) | ยังไม่มี commit | ยังไม่มี — เครื่องมือไม่รองรับตรวจ .ts และไม่มี shell/runtime ให้รัน vitest | ต้องรัน `pnpm install && pnpm run test` บนเครื่องที่มี Node/pnpm |
+| packages/database: migration runner + 0002_identity_foundation.sql | implemented | ยังไม่มี commit | `check_syntax` ผ่านกับ `packages/database/src/migrate.mjs` และ package.json; YAML/JSON parsing เท่านั้น | ยังไม่ได้รันกับ PostgreSQL/Neon จริง |
+| services/gateway: Cloudflare Worker (CORS, header sanitize, service token, rate limit, size limit) + tests | implemented (ยังไม่ผ่าน typecheck/test) | ยังไม่มี commit | `check_syntax` ผ่านกับ package.json, tsconfig.json, vitest.config.mjs; ไม่ได้รัน vitest/wrangler | ต้องมี pnpm-lock.yaml, Cloudflare account/token และรัน `pnpm --filter @velnox/gateway run test` |
+| services/api: NestJS auth (register/login/refresh rotation + reuse detection/logout + email/phone verify, password reset, sessions, consents, MFA TOTP), RBAC จาก DB, seller/admin modules, health, gateway token middleware, JWT HS256 + tests | implemented (ยังไม่ผ่าน typecheck/test) | ยังไม่มี commit | `check_syntax` ผ่านกับ package.json, tsconfig.json, vitest.config.mjs; ไม่ได้รัน typecheck/vitest และยังไม่ทดสอบกับ DB จริง | ต้องมี pnpm-lock.yaml, PostgreSQL/Neon และรัน `pnpm --filter @velnox/api run test` |
+| contracts/openapi.yaml: เพิ่ม /v1/health/ready, /v1/auth/*, /v1/seller/*, /v1/admin/stores/* และ bearerAuth | implemented | ยังไม่มี commit | `check_syntax` ผ่านกับ contracts/openapi.yaml (YAML structure only); ยังไม่ได้รัน `node scripts/openapi-check.mjs` | ต้องรัน openapi check บนเครื่องที่มี Node |
+| GitHub Actions workflows (9 ไฟล์) | เก็บที่ `infrastructure/github/workflows/` | ยังไม่มี commit | `check_syntax` ผ่านทุกไฟล์ (YAML structure only) | เครื่องมือเขียน protected dot path `.github` ไม่ได้ — เจ้าของต้องคัดลอกไป `.github/workflows/` |
+| apps/mobile: Flutter skeleton (health check ผ่าน API จริง), theme tokens รออนุมัติ, widget/unit tests | implemented (ยังไม่ผ่าน flutter analyze/test) | ยังไม่มี commit | `check_syntax` ผ่านกับ pubspec.yaml และ analysis_options.yaml; ไม่ได้รัน `flutter analyze`/`flutter test` | ต้องมี Flutter SDK; ยังไม่มี platform folders android/ios (workflow จะรัน flutter create ให้) |
+| โลโก้/แบรนด์ (`velnox-logo-pack/`) | implemented ในแอป Flutter: โลโก้ horizontal light จากแพ็ก + สีแบรนด์ใน tokens + asset ใน pubspec + widget test | ยังไม่มี commit | `check_syntax` ผ่านกับ `apps/mobile/pubspec.yaml` เท่านั้น (YAML structure); ไม่ได้รัน flutter analyze/test | app icons, favicon, social ยังไม่ติดตั้ง: platform folders สร้างตอน CI และ web apps ยังเป็น scaffold; ไม่ได้คำนวณ SHA256 ครบทุกไฟล์ (ไม่มี shell) |
+
+## รอบล่าสุด: Identity, seller และ RBAC (ADR 0002)
+- เพิ่ม migration `database/migrations/0003_identity_seller.sql`: ตารางยืนยันอีเมล/เบอร์โทร, รีเซ็ตรหัสผ่าน, MFA (`user_mfa`, `mfa_recovery_codes`, `mfa_challenges`), คำเชิญพนักงานร้าน, ฟิลด์สถานะร้าน และ `sessions.mfa_verified` (ยังไม่รันกับ DB จริง)
+- เพิ่ม `mfa-crypto.ts` (AES-256-GCM เข้ารหัส secret TOTP), `totp.ts`, `verification-policy.ts` พร้อม unit tests — ยังไม่ได้รัน vitest
+- ขยาย AuthService: login คืน MFA challenge เมื่อบัญชีเปิด MFA, `mfa` claim ใน access token (คงค่าตอน refresh), เพิกถอนทุก session เมื่อรีเซ็ตรหัสผ่าน; เพิ่ม AuthAccountService และ MfaService
+- RBAC โหลด role/grants จาก DB ทุก request (`RbacService` + `JwtAuthGuard`) และเพิ่ม `CurrentActor`
+- เพิ่มโมดูล `seller` (สร้าง/ส่งอนุมัติ/ปิดร้าน, เชิญ/เพิกถอน/รับคำเชิญ, จัดการพนักงาน) และ `admin` (approve/reject/suspend/reinstate ร้าน; superadmin ต้องมี MFA + reason ผ่าน `assertBreakGlass`)
+- อัปเดต `contracts/openapi.yaml` (endpoint auth/seller/admin + bearerAuth) — `check_syntax` ผ่านเฉพาะโครงสร้าง YAML
+- ยังไม่ได้รัน typecheck/unit/integration test, ยังไม่ได้รัน migration 0003 กับ PostgreSQL/Neon, ยังไม่มี commit; Production ยังปิด
+
+## ข้อจำกัดที่ตรวจพบในสภาพแวดล้อมนี้
+- ไม่มี shell/build runtime: รันได้เฉพาะ `check_syntax` (รองรับ .js/.mjs/.cjs/.py/.json/.yaml/.yml เท่านั้น — ไม่รองรับ .ts/.dart)
+- `pnpm-lock.yaml` ยังไม่มี จึงยังรัน `pnpm install --frozen-lockfile` ใน CI ไม่ได้
+- ไม่สามารถเขียนโฟลเดอร์ `.github` ได้ผ่าน tools (protected dot paths) — ดู `infrastructure/github/README.md`
+- ยังไม่มี secrets/vars ของ Cloudflare, Neon, Android keystore, iOS signing และ App Store Connect
+
+## ขั้นตอนถัดไป (เรียงตามลำดับ)
+1. รัน `pnpm install` เพื่อสร้าง `pnpm-lock.yaml` แล้วรัน `pnpm run typecheck`, `pnpm run test`, `pnpm run openapi:check`
+2. คัดลอก `infrastructure/github/workflows/*.yml` ไป `.github/workflows/` และ pin actions เป็น commit SHA
+3. provision Neon (staging) + Cloudflare resources ตาม `docs/14-cloudflare.md`, ตั้ง secrets ตาม `infrastructure/github/README.md`
+4. รัน migration บน staging ผ่าน workflow database-migrate (backup ก่อน)
+5. ทดสอบ auth flow กับ DB จริง, smoke staging ผ่าน gateway
+6. รัน `flutter analyze && flutter test` และ build Android/iOS บน CI (รวม widget test ที่ตรวจโลโก้ใหม่)
+7. เมื่อมี platform folders/web app: ติดตั้ง Android adaptive icon, iOS AppIcon, splash, favicon/PWA icons และ social preview จาก `velnox-logo-pack/` ตาม `assets/brand/inventory.md`
+8. ทำ G0 POC (CF-02) และต่อ phases V01–V08 ตาม `roadmap/tasks.csv`
+9. Production เปิดได้เฉพาะเมื่อผ่าน gates ใน docs/20 และเจ้าของอนุมัติผ่าน `production-release.yml` (input `APPROVE-PRODUCTION`)

@@ -1,0 +1,25 @@
+{
+  "name": "velnox",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "test": "pnpm -r --if-present run test",
+    "build": "pnpm -r --if-present run build",
+    "ci:verify": "pnpm run typecheck && pnpm run test",
+    "migrate": "pnpm --filter @velnox/database run migrate",
+    "deploy:staging": "pnpm --filter @velnox/gateway run deploy:staging",
+    "smoke:staging": "node scripts/smoke-staging.mjs",
+    "openapi:check": "node scripts/openapi-check.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

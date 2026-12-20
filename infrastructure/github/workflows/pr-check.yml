@@ -1,0 +1,67 @@
+# หมายเหตุ: เครื่องมือใน workspace นี้ไม่สามารถเขียนโฟลเดอร์ .github ได้
+# ให้เจ้าของคัดลอกไฟล์นี้ไปที่ .github/workflows/pr-check.yml ก่อนเปิดใช้
+# ต้องมี pnpm-lock.yaml commit ไว้ และควร pin action เป็น commit SHA ก่อนใช้ใน production
+name: PR checks
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22"
+  PNPM_VERSION: "9.15.0"
+  FLUTTER_VERSION: "3.27.3"
+
+jobs:
+  node:
+    name: Node typecheck, tests, contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - name: Install dependencies (locked)
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm run typecheck
+      - name: Unit tests
+        run: pnpm run test
+      - name: OpenAPI contract check
+        run: pnpm run openapi:check
+      - name: Migration file inventory (no database connection)
+        run: pnpm --filter @velnox/database run migrate:status
+
+  mobile:
+    name: Flutter analyze and test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Prepare platform folders if missing
+        run: |
+          if [ ! -d android ] || [ ! -d ios ]; then
+            flutter create --platforms=android,ios --project-name velnox --org com.velnox .
+          fi
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test

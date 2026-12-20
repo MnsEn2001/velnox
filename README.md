@@ -3,7 +3,7 @@
 เริ่มจาก AGENTS.md → docs/01-product.md → docs/02-architecture.md → roadmap/tasks.csv → docs/12-launch.md
 หากมี repository เดิม ให้ตรวจสอบและรักษาโค้ดเดิมก่อนรวมแผนนี้ ห้ามเขียนทับโดยไม่ตรวจสอบ
 สมมติฐาน: เปิดตลาดประเทศไทยก่อน ภาษาไทย/อังกฤษ สกุล THB สินค้าทั่วไปแบบหลายร้านค้า Android ก่อน iOS ตามมา เว็บไซต์ responsive ทุกระบบ
-นำ velnox-logo-pack.zip ของเจ้าของใส่ assets/brand/incoming/ ก่อนสร้าง release; ยังไม่มีไฟล์ต้นฉบับในชุดนี้
+ใช้โลโก้และองค์ประกอบแบรนด์จาก `velnox-logo-pack/` ของเจ้าของเท่านั้น (ได้รับเป็นโฟลเดอร์แล้ว; ดู `assets/brand/inventory.md`)
 ไฟล์ schema และ API เป็นสัญญาเริ่มต้น ต้องขยายและทดสอบก่อน production
 
 ## ข้อกำหนด v1.1 (มีผลเหนือข้อความเดิมที่ขัดกัน)
