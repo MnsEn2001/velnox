@@ -40,7 +40,8 @@ export async function runRoleBrowser({ origin,token,seller,moderator,storeId,rec
   const key=await readFile(process.env.VELNOX_QA_HTTPS_KEY);
   const cert=await readFile(process.env.VELNOX_QA_HTTPS_CERT);
   const pw=require(process.env.PLAYWRIGHT_MODULE||"playwright");
-  const packaged=process.env.VELNOX_QA_CHROMIUM_MODULE ? require(process.env.VELNOX_QA_CHROMIUM_MODULE) : null;
+  const packagedModule=process.env.VELNOX_QA_CHROMIUM_MODULE ? require(process.env.VELNOX_QA_CHROMIUM_MODULE) : null;
+  const packaged=packagedModule?.default ?? packagedModule;
   const sites=[];
   let proxy, browser;
   try {
@@ -63,7 +64,7 @@ export async function runRoleBrowser({ origin,token,seller,moderator,storeId,rec
     browser=await pw.chromium.launch(packaged?{
       executablePath:await packaged.executablePath(),
       args:[...packaged.args.filter(x=>!["--disable-web-security","--allow-running-insecure-content","--disable-site-isolation-trials"].includes(x)),"--no-proxy-server"],
-    }:{headless:true,args:["--no-proxy-server"]});
+    }:{headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,args:["--no-proxy-server"]});
     // This test certificate is temporary and loopback-only; public TLS is not tested.
     const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:390,height:820},locale:"th-TH"});
     const page=await context.newPage();

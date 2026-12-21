@@ -8,9 +8,14 @@ pnpm install --frozen-lockfile
 VELNOX_QA_PG_BIN=/path/to/postgresql/bin bash scripts/verify-commerce-local.sh
 ```
 
+เพิ่ม `VELNOX_QA_ROLE_BROWSER=1` เพื่อทดสอบ VelSeller → VelCenter → แค็ตตาล็อกผู้ซื้อบนฐานที่สี่แยกจาก checkout: ร้านบันทึกร่าง/สต็อกและส่งตรวจ, ผู้ตรวจใช้ MFA และเผยแพร่, และสินค้าไม่ปรากฏต่อผู้ซื้อก่อนอนุมัติ. ชุด HTTP ตรวจทั้ง API และ PostgreSQL view ที่ Worker ใช้ รวมถึงสิทธิ์ข้ามร้าน. การทดสอบ view นี้ไม่ได้ปลดรายการสินค้าที่อนุญาตใน `velnox-api` สาธารณะ.
+
+GitHub Actions `Velnox staging customer journeys` รันจาก `cloudflare-staging` เมื่อส่วนที่เกี่ยวข้องเปลี่ยน. ใช้ PostgreSQL แบบทิ้งได้และ Chrome บน runner; ไม่ใช้ Cloudflare/Neon/Stripe secrets, ไม่เผยแพร่แอป และไม่เปิดรับผู้ใช้จริง.
+
 ถ้าติดตั้ง Playwright นอก workspace ให้ตั้ง `PLAYWRIGHT_MODULE` เป็น path ของโมดูล
 และถ้ามี Chromium แบบ package ให้ตั้ง `VELNOX_QA_CHROMIUM_MODULE` ตามคู่มือ [browser QA](checkout-browser-qa.md).
-สคริปต์สร้าง PostgreSQL ชั่วคราวของตัวเองที่ 127.0.0.1 พร้อมสามฐานแยกกัน
+ตั้ง `CHROMIUM_EXECUTABLE` ได้เมื่อใช้ Chrome ที่ติดตั้งไว้แล้ว.
+สคริปต์สร้าง PostgreSQL ชั่วคราวของตัวเองที่ 127.0.0.1 พร้อมสามฐานแยกกัน (สี่ฐานเมื่อเปิดทดสอบหน้าร้านและบริษัท)
 และลบโฟลเดอร์ที่สร้างเองเมื่อจบ ไม่ใช้ DSN, credentials หรือ Stripe key ที่ตั้งไว้ใน shell
 
 ## ลำดับตรวจรับ

@@ -557,13 +557,23 @@ try {
     await db.query("UPDATE auth_private.issuer_budget SET window_started_at=clock_timestamp()-interval '61 seconds'");
     const users=[];
     for(let i=0;i<2;i++){
-      const account={email:"qa-photo-"+randomUUID()+"@example.invalid",password:"DisposableQA!"+randomUUID()};
-      const registered=await authSend(register,{...account,displayName:"Photo QA "+i,consents:{termsVersion:"qa",privacyVersion:"qa"}},"192.0.2."+String(100+i));
-      assert.equal(registered.status,202);
+      const account={email:"qa-photo-"+randomUUID()+"@example.invalid",password:"DisposableQA!"+randomUUID(),displayName:"Photo QA "+i};
+      // The first account must be created by the browser, never by the harness.
+      if(i===1){
+        const registered=await authSend(register,{...account,consents:{termsVersion:"qa",privacyVersion:"qa"}},"192.0.2.101");
+        assert.equal(registered.status,202);
+      }
       users.push(account);
     }
     const {testPrivatePhotosInBrowser}=await import("./private-photos-browser-qa.mjs");
     await testPrivatePhotosInBrowser({worker:miniflare,webOrigin:origin,workerOrigin:api,users,png:photoPng});
+    const signup=(await db.query(`SELECT consent_type, version FROM consents
+      JOIN users ON users.id=consents.user_id WHERE users.email=$1 ORDER BY consent_type`,[users[0].email])).rows;
+    assert.deepEqual(signup,[
+      {consent_type:"privacy",version:"staging-2026-12-21"},
+      {consent_type:"terms",version:"staging-2026-12-21"},
+    ]);
+    console.log("PASS browser signup stored the expected notice versions in disposable PostgreSQL");
   }
   console.log("PASS shared issuer quota across two loopback Nest replicas; 429/Retry-After, logout reserved budget and fail-closed DB contention");
   console.log("PASS Workerd auth bridge -> compiled Nest issuer -> local PostgreSQL: signup, login, exact Argon2id settings, no-cache/CORS, rate rejection, refresh, logout and MFA");

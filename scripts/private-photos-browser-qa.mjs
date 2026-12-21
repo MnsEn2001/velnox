@@ -17,6 +17,7 @@ export async function testPrivatePhotosInBrowser({worker,webOrigin,workerOrigin,
   try{
     const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block"});
     const errors=[];
+    let registrationPosts=0;
     await context.route("**/*",async route=>{
       const req=route.request(),u=new URL(req.url());
       if(u.origin===webOrigin&&["GET","HEAD"].includes(req.method())){
@@ -29,7 +30,8 @@ export async function testPrivatePhotosInBrowser({worker,webOrigin,workerOrigin,
         return route.fulfill({status:404});
       }
       if(u.origin===workerOrigin){
-        assert.match(u.pathname,/^\/v1\/(auth\/(login|logout)|buyer\/account(?:\/private-photos\/(avatar|cover))?)$/);
+        assert.match(u.pathname,/^\/v1\/(auth\/(register|login|logout)|buyer\/account(?:\/private-photos\/(avatar|cover))?)$/);
+        if(u.pathname==="/v1/auth/register"&&req.method()==="POST")registrationPosts++;
         const header=await req.allHeaders();
         const r=await worker.dispatchFetch(req.url(),{
           method:req.method(),headers:{
@@ -60,7 +62,25 @@ export async function testPrivatePhotosInBrowser({worker,webOrigin,workerOrigin,
       assert.equal(await heading.count(),0);
     };
     const click=async name=>page.getByRole("button",{name,exact:true}).click();
+    await click("สมัครสมาชิก");
+    await page.getByLabel("ชื่อที่แสดง",{exact:true}).fill(users[0].displayName);
+    await page.getByLabel("อีเมล",{exact:true}).fill(users[0].email);
+    await page.getByLabel("รหัสผ่าน",{exact:true}).fill(users[0].password);
+    const consent=page.getByRole("checkbox",{name:/ฉันยอมรับว่าเป็นบัญชีทดสอบ/});
+    await click("สร้างบัญชีทดสอบ");
+    assert.equal(await consent.evaluate(el=>el.validity.valueMissing),true);
+    assert.equal(registrationPosts,0);
+    await consent.check();
+    const submitted=page.waitForResponse(r=>r.url()===workerOrigin+"/v1/auth/register"&&r.request().method()==="POST");
+    await click("สร้างบัญชีทดสอบ");
+    const response=await submitted;
+    assert.equal(response.status(),202);
+    assert.deepEqual(await response.json(),{accepted:true});
+    assert.equal(registrationPosts,1);
+    await page.getByRole("status").filter({hasText:"ส่งคำขอสมัครแล้ว"}).waitFor();
+    await page.getByRole("heading",{name:"เข้าสู่ระบบผู้ซื้อ",exact:true}).waitFor();
     await signIn(users[0]);
+    await page.getByRole("heading",{name:users[0].displayName,exact:true}).waitFor();
     for(const width of [320,390,768,1440]){
       await page.setViewportSize({width,height:844});
       assert(await page.locator("html").evaluate(el=>el.scrollWidth<=el.clientWidth+1),"account overflow at "+width);

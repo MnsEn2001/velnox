@@ -56,7 +56,7 @@ export async function runCheckoutBrowser({origin,token,buyer,variantId,title,ass
     browser=await pw.chromium.launch(packaged?{
       executablePath:await packaged.executablePath(),
       args:[...packaged.args.filter(x=>!["--disable-web-security","--allow-running-insecure-content","--disable-site-isolation-trials"].includes(x)),"--no-proxy-server"],
-    }:{headless:true,args:["--no-proxy-server"]});
+    }:{headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,args:["--no-proxy-server"]});
     context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:320,height:780},locale:"th-TH"});
     const page=await context.newPage();
     page.setDefaultTimeout(8000);

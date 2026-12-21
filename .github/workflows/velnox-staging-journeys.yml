@@ -1,0 +1,61 @@
+name: Velnox staging customer journeys
+on:
+  push:
+    branches: [cloudflare-staging]
+    paths:
+      - '.github/workflows/velnox-staging-journeys.yml'
+      - 'apps/buyer-edge/**'
+      - 'apps/storefront-web/**'
+      - 'apps/seller-web/**'
+      - 'apps/admin-web/**'
+      - 'contracts/**'
+      - 'database/**'
+      - 'packages/**'
+      - 'services/api/**'
+      - 'services/gateway/**'
+      - 'scripts/**'
+      - 'pnpm-lock.yaml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: velnox-staging-journeys
+  cancel-in-progress: true
+
+jobs:
+  local-journeys:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        journey: [buyer, commerce]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.24.0'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Prepare browser and PostgreSQL binaries from this runner
+        run: |
+          set -euo pipefail
+          pg_bin=/usr/lib/postgresql/16/bin
+          test -x "$pg_bin/initdb"
+          test -x "$pg_bin/pg_ctl"
+          chrome="$(command -v google-chrome)"
+          test -x "$chrome"
+          npm install --prefix "$RUNNER_TEMP/velnox-qa-browser" --ignore-scripts --no-audit --no-fund playwright-core@1.62.1
+          printf 'VELNOX_QA_PG_BIN=%s\n' "$pg_bin" >> "$GITHUB_ENV"
+          printf 'CHROMIUM_EXECUTABLE=%s\n' "$chrome" >> "$GITHUB_ENV"
+          printf 'PLAYWRIGHT_MODULE=%s\n' "$RUNNER_TEMP/velnox-qa-browser/node_modules/playwright-core" >> "$GITHUB_ENV"
+      - name: Run buyer signup through browser, Workerd and PostgreSQL
+        if: matrix.journey == 'buyer'
+        run: VELNOX_QA_BROWSER_PHOTOS=1 bash scripts/verify-buyer-edge-local.sh
+      - name: Run seller, company and unpaid-order browser gate
+        if: matrix.journey == 'commerce'
+        run: VELNOX_QA_ROLE_BROWSER=1 bash scripts/verify-commerce-local.sh

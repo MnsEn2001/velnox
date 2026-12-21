@@ -5,6 +5,7 @@
 ## วิธีตรวจ
 - ใช้ PostgreSQL ทดสอบเฉพาะเครื่องและ Node 22/pnpm 9.15; ลง dependency ด้วย `pnpm install --frozen-lockfile`.
 - รัน `bash scripts/verify-commerce-local.sh` พร้อม PostgreSQL และ Chromium ตาม [ด่าน checkout](commerce-local-gate.md). เมื่อต่อ API HTTPS แบบแยกให้ build โหมด QA ด้วย `NEXT_PUBLIC_VELNOX_BUYER_ACCOUNT=1` และ origin ของ API ที่อนุมัติ. อย่าให้ build สาธารณะรับข้อมูลก่อนระบบปลายทางพร้อม.
+- `VELNOX_QA_BROWSER_PHOTOS=1 bash scripts/verify-buyer-edge-local.sh` ตรวจการสมัครจากฟอร์มจริงผ่าน Chromium → Workerd → Nest → PostgreSQL ชั่วคราว. ฟอร์มที่ยังไม่ยอมรับเงื่อนไขต้องไม่ยิง POST; หลังสมัครต้องเข้าใช้ชื่อที่บันทึกได้และฐานเก็บเวอร์ชันเอกสารที่ตรงกัน. นี่ไม่ใช่การพิสูจน์ว่าผู้สมัครเป็นเจ้าของอีเมลหรือว่ามีการส่งอีเมลจริง.
 - Migration 0012 เพิ่ม `buyer_preferences` และ `buyer_addresses`. การแก้ที่อยู่ล็อกแถวเจ้าของบัญชีก่อนคุมจำนวนและปรับที่อยู่หลัก; ฐานข้อมูลบังคับให้มีได้ไม่เกินหนึ่งที่อยู่หลัก. คืนข้อมูลเฉพาะบัญชีที่ล็อกอินและตอบ `Cache-Control: private, no-store`. ระบบยังไม่เอาที่อยู่เต็มไปคำนวณ/จองขนส่ง.
 - ในตำแหน่ง staging สาธารณะ VelShop ยังเป็น read-only Cloudflare Workers + Neon catalog แยก มีสินค้าทดสอบในฐานจริงอยู่แล้ว. ไม่ได้ deploy API บัญชีไปที่ URL นั้น และไม่ขอให้ผู้ใช้ป้อนอีเมล/รหัสผ่าน/ที่อยู่ที่หน้าเว็บพรีวิว. ไม่ปรับแพ็กเกจ Cloudflare Free.
 

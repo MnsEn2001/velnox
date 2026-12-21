@@ -140,7 +140,7 @@ try {
   const sellerCatalog=storeBase+"/"+ownStore.id+"/products";
   const otherCatalog=storeBase+"/"+otherStore.id+"/products";
   const title="ทดสอบซื้อจริง "+randomUUID();
-  const draftInput={title,description:"QA draft",category:"home",variants:[{sku:"QA-MAIN",priceSatang:49925,stock:8}]};
+  const draftInput={title,description:"QA draft",category:"home",variants:[{sku:"QA-MAIN",priceSatang:49925,stock:0}]};
   await hit("POST",sellerCatalog,401,{body:draftInput});
   await hit("POST",sellerCatalog,403,{...buyerAuth,body:draftInput});
   await hit("POST",sellerCatalog,403,{...otherAuth,body:draftInput});
@@ -148,6 +148,13 @@ try {
   assert.equal(draft.status,"draft");
   const draftRoute=sellerCatalog+"/"+draft.id;
   const publicProduct=catalog+"/"+draft.id;
+  const publicSearch=catalog+"?q="+encodeURIComponent(title);
+  const projection=async ()=>(await db.query(
+    "SELECT title,price_satang,available,variants FROM public.velnox_public_catalog WHERE id=$1::uuid",[draft.id],
+  )).rows;
+  const variantRoute=draftRoute+"/variants/"+draft.variants[0].id;
+  assert.deepEqual(await projection(),[],"draft must not reach the Worker DB view");
+  assert.deepEqual((await json("GET",publicSearch,200)).items,[]);
   await hit("GET",publicProduct,404);
   const privateList=await json("GET",sellerCatalog,200,sellerAuth);
   assert.equal(privateList.items.some(product=>product.id===draft.id),true);
@@ -155,13 +162,20 @@ try {
   await hit("GET",otherCatalog+"/"+draft.id,404,otherAuth);
   await hit("PATCH",otherCatalog+"/"+draft.id,404,{...otherAuth,body:{title:"cross-tenant write must fail"}});
   await hit("PATCH",draftRoute+"/variants/"+draft.variants[0].id,400,{...sellerAuth,body:{priceSatang:1.5,stock:2}});
+  const qaStock=await json("PATCH",variantRoute,200,{...sellerAuth,body:{priceSatang:49925,stock:8}});
+  assert.equal(qaStock.stock,8);
+  assert.equal(qaStock.priceSatang,49925);
+  await hit("PATCH",variantRoute,403,{...otherAuth,body:{priceSatang:49925,stock:0}});
   const updated=await json("PATCH",draftRoute,200,{...sellerAuth,body:{description:"QA ready"}});
   assert.equal(updated.description,"QA ready");
   assert.equal((await json("POST",draftRoute+"/submit",200,sellerAuth)).status,"review");
   await hit("POST",draftRoute+"/submit",409,sellerAuth);
   await hit("PATCH",draftRoute,409,{...sellerAuth,body:{title:"editing during moderation must fail"}});
   await hit("GET",publicProduct,404,buyerAuth);
-  passed("seller draft/edit/submit; buyer cannot see private draft/review; wrong-tenant reads/writes blocked");
+  await hit("PATCH",variantRoute,409,{...sellerAuth,body:{priceSatang:49925,stock:0}});
+  assert.deepEqual(await projection(),[],"review must not reach the Worker DB view");
+  assert.deepEqual((await json("GET",publicSearch,200)).items,[]);
+  passed("seller draft/stock update/submit; buyer cannot see private draft/review; wrong-tenant reads/writes blocked");
 
   const moderatorInitial={access:moderator.session.accessToken};
   await hit("GET",company+"/review",403,sellerAuth);
@@ -184,6 +198,7 @@ try {
   const moderation=company+"/products/"+draft.id+"/review";
   const detail=await json("GET",moderation,200,modAuth);
   assert.equal(detail.variants[0].priceSatang,49925);
+  assert.equal(detail.variants[0].stock,8);
   await hit("POST",moderation,403,{...buyerAuth,body:{action:"approve",reason:"Synthetic user cannot publish"}});
   await hit("POST",moderation,403,{...moderatorInitial,body:{action:"approve",reason:"Unverified session cannot publish"}});
   const publication=await json("POST",moderation,200,{...modAuth,body:{action:"approve",reason:"QA verified publication review"}});
@@ -195,6 +210,11 @@ try {
   assert.equal(product.title,title);
   assert.equal(product.priceSatang,49925);
   assert.equal(product.available,true);
+  const [published]=await projection();
+  assert.equal(published.title,title);
+  assert.equal(published.price_satang,"49925");
+  assert.equal(published.available,true);
+  assert.deepEqual(published.variants,[{id:draft.variants[0].id,sku:"QA-MAIN",priceSatang:"49925",available:true}]);
   assert.equal(Object.hasOwn(product.variants[0],"stock"),false);
   if (checkoutQa) {
     const {runCatalogCheckoutHttpQa} = await import("./catalog-checkout-http-qa.mjs");
