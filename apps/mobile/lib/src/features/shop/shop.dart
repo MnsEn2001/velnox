@@ -46,22 +46,35 @@ class Item {
 }
 
 class ShopApp extends StatelessWidget {
-  const ShopApp({super.key, required this.preview, required this.origin});
+  const ShopApp({
+    super.key,
+    required this.preview,
+    required this.origin,
+    this.catalogOnly = false,
+  });
   final bool preview;
   final String origin;
+  final bool catalogOnly;
   @override
   Widget build(BuildContext context) => MaterialApp(
         debugShowCheckedModeBanner: false,
         title: "VelShop",
         theme: buildVelnoxTheme(),
-        home: ShopHome(preview: preview, origin: origin),
+        home: ShopHome(
+            preview: preview, origin: origin, catalogOnly: catalogOnly),
       );
 }
 
 class ShopHome extends StatefulWidget {
-  const ShopHome({super.key, required this.preview, required this.origin});
+  const ShopHome({
+    super.key,
+    required this.preview,
+    required this.origin,
+    this.catalogOnly = false,
+  });
   final bool preview;
   final String origin;
+  final bool catalogOnly;
   @override
   State<ShopHome> createState() => _ShopHomeState();
 }
@@ -85,7 +98,7 @@ class _ShopHomeState extends State<ShopHome> {
   @override
   void initState() {
     super.initState();
-    _preview = widget.preview;
+    _preview = widget.preview && !widget.catalogOnly;
     _products = _load("");
   }
 
@@ -109,11 +122,12 @@ class _ShopHomeState extends State<ShopHome> {
       if (origin == null || origin.host.isEmpty || origin.scheme != "https") {
         throw const FormatException("Missing HTTPS API");
       }
-      final uri = origin.resolve("/v1/catalog/products").replace(
-          queryParameters: {
-            "limit": "24",
-            if (query.trim().isNotEmpty) "q": query.trim()
-          });
+      final uri =
+          origin.resolve("/v1/catalog/products").replace(queryParameters: {
+        "limit": "24",
+        if (widget.catalogOnly && _category.isNotEmpty) "category": _category,
+        if (query.trim().isNotEmpty) "q": query.trim()
+      });
       final response = await _client.get(uri, headers: {
         "Accept": "application/json"
       }).timeout(const Duration(seconds: 8));
@@ -162,6 +176,7 @@ class _ShopHomeState extends State<ShopHome> {
         }
       });
   void _go(int page) {
+    if (page == 2 && widget.catalogOnly) return;
     setState(() => _page = page);
     if (page == 1) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -315,7 +330,10 @@ class _ShopHomeState extends State<ShopHome> {
                                           fontSize: 21,
                                           color: VelnoxTokens.emeraldDark,
                                           fontWeight: FontWeight.w800)),
-                                action(picked, chosen != null),
+                                if (widget.catalogOnly)
+                                  const Text("ยังไม่เปิดสั่งซื้อในแอป")
+                                else
+                                  action(picked, chosen != null),
                               ]);
                         }),
                 ]),
@@ -334,29 +352,42 @@ class _ShopHomeState extends State<ShopHome> {
           title: Image.asset(VelnoxTokens.horizontalLightLogoAsset,
               width: 124, fit: BoxFit.contain, semanticLabel: "Velnox"),
           actions: [
-            if (widget.preview && widget.origin.isNotEmpty)
+            if (!widget.catalogOnly &&
+                widget.preview &&
+                widget.origin.isNotEmpty)
               TextButton(
                   onPressed: _switchSource,
                   child: Text(_preview ? "ฐานทดสอบ" : "ทดลอง")),
-            IconButton(
-                tooltip: "ตะกร้า",
-                onPressed: () => _go(2),
-                icon: Badge(
-                    label: Text("$qty"),
-                    isLabelVisible: qty > 0,
-                    child: const Icon(Icons.shopping_bag_outlined)))
+            if (widget.catalogOnly)
+              const Padding(
+                padding: EdgeInsets.only(right: 12),
+                child: Tooltip(
+                  message: "ดูสินค้าได้ ยังไม่เปิดบัญชีและการสั่งซื้อ",
+                  child: Icon(Icons.visibility_outlined),
+                ),
+              )
+            else
+              IconButton(
+                  tooltip: "ตะกร้า",
+                  onPressed: () => _go(2),
+                  icon: Badge(
+                      label: Text("$qty"),
+                      isLabelVisible: qty > 0,
+                      child: const Icon(Icons.shopping_bag_outlined)))
           ]),
       bottomNavigationBar: NavigationBar(
           backgroundColor: Colors.white,
           indicatorColor: _mint,
           selectedIndex: _page,
           onDestinationSelected: _go,
-          destinations: const [
-            NavigationDestination(
+          destinations: [
+            const NavigationDestination(
                 icon: Icon(Icons.home_outlined), label: "หน้าแรก"),
-            NavigationDestination(icon: Icon(Icons.search), label: "ค้นหา"),
-            NavigationDestination(
-                icon: Icon(Icons.shopping_bag_outlined), label: "ตะกร้า"),
+            const NavigationDestination(
+                icon: Icon(Icons.search), label: "ค้นหา"),
+            if (!widget.catalogOnly)
+              const NavigationDestination(
+                  icon: Icon(Icons.shopping_bag_outlined), label: "ตะกร้า"),
           ]),
       body: SafeArea(
           top: false,
@@ -386,6 +417,12 @@ class _ShopHomeState extends State<ShopHome> {
                       border: OutlineInputBorder(
                           borderRadius: BorderRadius.all(Radius.circular(12)),
                           borderSide: BorderSide.none))),
+              if (widget.catalogOnly)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                      "ดูสินค้าจากแค็ตตาล็อก · ยังไม่เปิดบัญชีและการสั่งซื้อ"),
+                ),
               if (_preview)
                 const Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
@@ -403,8 +440,13 @@ class _ShopHomeState extends State<ShopHome> {
                               selectedColor: _mint,
                               label: Text(c.value),
                               selected: _category == c.key,
-                              onSelected: (_) =>
-                                  setState(() => _category = c.key)))
+                              onSelected: (_) => setState(() {
+                                    _category = c.key;
+                                    if (widget.catalogOnly) {
+                                      _debounce?.cancel();
+                                      _products = _load(_search.text);
+                                    }
+                                  })))
                   ])),
               Row(key: _catalog, children: [
                 Expanded(
@@ -433,7 +475,7 @@ class _ShopHomeState extends State<ShopHome> {
                   Text(widget.origin.isEmpty
                       ? "ยังไม่ได้เชื่อม API แค็ตตาล็อก"
                       : "ยังโหลดสินค้าไม่ได้"),
-                  if (widget.preview && widget.origin.isNotEmpty)
+                  if (widget.origin.isNotEmpty)
                     TextButton(
                         onPressed: () =>
                             setState(() => _products = _load(_search.text)),

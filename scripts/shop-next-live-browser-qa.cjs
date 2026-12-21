@@ -11,8 +11,8 @@ const types = { ".html":"text/html", ".js":"text/javascript", ".css":"text/css",
 const sizes = [[320,640],[390,844],[768,1024],[844,390],[1440,900]];
 function fits(el) { return el.scrollWidth <= el.clientWidth + 1; }
 async function run() {
-  assert.match(shop, /^https:\/\/velnox-shop-next-staging(-[a-z0-9]+)?\.pages\.dev$/);
-  assert.match(api || "", /^https:\/\/velnox-catalog-next-staging\.[a-z0-9-]+\.workers\.dev$/);
+  assert.match(shop, /^https:\/\/(velshop|velnox-shop-next-staging(-[a-z0-9]+)?)\.pages\.dev$/);
+  assert.match(api || "", /^https:\/\/(velnox-api|velnox-catalog-next-staging)\.[a-z0-9-]+\.workers\.dev$/);
   const proxy = process.env.SHOP_QA_BROWSER_PROXY;
   const browser = await chromium.launch({ executablePath:process.env.CHROMIUM_EXECUTABLE || undefined, ...(proxy ? {proxy:{server:proxy}} : {}) });
   try {
@@ -29,6 +29,7 @@ async function run() {
       }
       return route.fulfill({status:404});
     });
+    await context.grantPermissions(["clipboard-read","clipboard-write"],{origin:shop});
     const page = await context.newPage();
     page.setDefaultTimeout(12000);
     const writes = [];
@@ -78,13 +79,41 @@ async function run() {
       assert.equal(await page.getByRole("link",{name:"บัญชี",exact:true}).count(),0);
       console.log(width+"×"+height+": live catalog, image, variant, keyboard close and local cart");
     }
+    await page.setViewportSize({width:390,height:844});
+    const direct = new URL(shop);
+    direct.searchParams.set("product",sample.id);
+    const detailPath = api + "/v1/catalog/products/" + sample.id;
+    const directDetail = page.waitForResponse(r => r.url() === detailPath && r.ok());
+    await page.goto(direct.href);
+    await directDetail;
+    await dialog.getByRole("button",{name:"คัดลอกลิงก์สินค้า"}).click();
+    assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),direct.href);
+    await page.reload();
+    await dialog.getByRole("button",{name:"คัดลอกลิงก์สินค้า"}).waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({state:"hidden"});
+    assert.equal(new URL(page.url()).searchParams.has("product"),false);
+    await tile.click();
+    assert.equal(new URL(page.url()).searchParams.get("product"),sample.id);
+    await page.goBack();
+    await dialog.waitFor({state:"hidden"});
+    await page.goForward();
+    await dialog.getByRole("button",{name:"คัดลอกลิงก์สินค้า"}).waitFor();
+    const miss="f1d9a001-a98c-414a-96b6-a59343ebf123";
+    direct.searchParams.set("product",miss);
+    const notFound = page.waitForResponse(r => r.url() === api + "/v1/catalog/products/" + miss && r.status()===404);
+    await page.goto(direct.href);
+    await notFound;
+    await page.getByRole("dialog",{name:"ไม่พบสินค้านี้"}).waitFor();
+    await page.getByRole("button",{name:"ปิดรายละเอียด"}).click();
+    await tile.waitFor();
     await search.fill("nothing-velnox-check");
     await page.getByText("ไม่พบสินค้าในหมวดหรือคำค้นนี้",{exact:true}).waitFor();
     await search.fill("Metro Carry");
     await tile.waitFor();
     assert.deepEqual(writes,[]);
     assert.deepEqual(pageErrors,[]);
-    console.log("PASS: live search empty and recovery, CORS allowed, account/checkout disabled, no write requests");
+    console.log("PASS: product deep link, clipboard, reload, browser history, unavailable product, live search, CORS and closed account/checkout");
   } finally { await browser.close(); }
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,4 +1,8 @@
+import "dart:convert";
+
 import "package:flutter/material.dart";
+import "package:http/http.dart" as http;
+import "package:http/testing.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:velnox/src/features/shop/shop.dart";
@@ -30,6 +34,65 @@ void main() {
     expect(find.text("ยังไม่ได้เชื่อม API แค็ตตาล็อก"), findsOneWidget);
     expect(find.text("Sound Loop หูฟังไร้สาย"), findsNothing);
   });
+  testWidgets("connected catalog reads/searches without exposing cart or demo",
+      (tester) async {
+    const id = "12345678-1234-4234-8234-123456789abc";
+    final requests = <Uri>[];
+    final methods = <String>[];
+    final client = MockClient((request) async {
+      requests.add(request.url);
+      methods.add(request.method);
+      final data = request.url.path.endsWith(id)
+          ? {
+              "id": id,
+              "variants": [
+                {
+                  "id": "v1",
+                  "sku": "CAT-01",
+                  "priceSatang": 19950,
+                  "available": true
+                }
+              ],
+            }
+          : {
+              "items": [
+                {
+                  "id": id,
+                  "title": "เก้าอี้ทดสอบ",
+                  "priceSatang": 19950,
+                  "available": true,
+                  "category": "home"
+                }
+              ],
+            };
+      return http.Response.bytes(utf8.encode(jsonEncode(data)), 200);
+    });
+    await http.runWithClient(() async {
+      await tester.pumpWidget(const ShopApp(
+          preview: true,
+          origin: "https://catalog.example.test",
+          catalogOnly: true));
+      await tester.pumpAndSettle();
+      expect(requests.single.path, "/v1/catalog/products");
+      expect(find.text("ตะกร้า"), findsNothing);
+      expect(find.text("ฐานทดสอบ"), findsNothing);
+      await tester.enterText(find.byType(TextField), "เก้าอี้");
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(requests.last.queryParameters["q"], "เก้าอี้");
+      await tester.tap(find.widgetWithText(ChoiceChip, "บ้านและไลฟ์สไตล์"));
+      await tester.pumpAndSettle();
+      expect(requests.last.queryParameters["category"], "home");
+      await tester.ensureVisible(find.text("เก้าอี้ทดสอบ"));
+      await tester.tap(find.text("เก้าอี้ทดสอบ"));
+      await tester.pumpAndSettle();
+      expect(requests.last.path, "/v1/catalog/products/$id");
+      expect(find.text("CAT-01"), findsOneWidget);
+      expect(find.text("เพิ่มลงตะกร้า"), findsNothing);
+      expect(methods.every((method) => method == "GET"), isTrue);
+    }, () => client);
+  });
+
   for (final size in const [
     Size(320, 640),
     Size(360, 800),

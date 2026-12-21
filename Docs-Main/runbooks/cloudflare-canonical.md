@@ -19,10 +19,16 @@
 - ไม่ได้เปิด Stream, อัปโหลดคลิปจากเว็บ, ไลฟ์ หรือระบบดูวิดีโอ. งานนั้นต้องมีเส้นทางอัปโหลดและประมวลผลสื่อแยกก่อนเปิดรับไฟล์.
 - ตรวจในเครื่อง: `node --test apps/{catalog-edge,catalog-next-staging,velnox-api}/src/worker.test.mjs` และ Wrangler dry-run จาก `services/gateway` โดยใช้ config `../../apps/velnox-api/wrangler.toml`. ตรวจปลายทางจริงแบบอ่านอย่างเดียวด้วย `bash scripts/verify-velnox-api-live.sh`.
 
-## เชื่อม GitHub ให้ Pages
+## GitHub และ Pages ที่เปิดให้ทดสอบ
 
-- Cloudflare MCP มี Pages Write แต่การสร้างแบบ GitHub คืน `8000011` จึงยังไม่ได้สร้างโปรเจกต์ Pages ทั้งสาม; ไม่สร้างแบบ Direct Upload ทับชื่อที่จะใช้เชื่อม Git.
+- [VelShop](https://velshop.pages.dev/), [VelSeller](https://velseller.pages.dev/) และ [VelCenter](https://velcenter.pages.dev/) เชื่อม GitHub และบิลด์จาก `cloudflare-staging` แล้ว. ถ้าเจอ `8000011` อีก ให้ตรวจ Git installation ตามขั้นตอนถัดไป ไม่สร้าง Direct Upload ทับชื่อ.
 - เจ้าของเปิด **Workers & Pages → Create application → Pages → Import an existing Git repository** ในบัญชี Cloudflare นี้ แล้วเชื่อมแอป **Cloudflare Workers & Pages** กับ GitHub `MnsEn2001`. ให้สิทธิ์เฉพาะ `MnsEn2001/velnox` และตรวจว่าเห็นรีโปใน Cloudflare. สิทธิ์ของ ChatGPT GitHub connector ไม่ทดแทนการอนุญาตแอปนี้.
 - ตั้งชื่อ Pages ตามตาราง, production branch ของแต่ละโปรเจกต์เป็น `cloudflare-staging`, ปิด build สำหรับ preview จาก branch อื่น, root เป็นที่ตั้งรีโป, เลือก Node 22 และ pnpm 9.15.0. ตั้ง `VELNOX_PAGES_CATALOG_ORIGIN=https://velnox-api.ma0979354966-js91934.workers.dev`.
 - คำสั่งเต็มเมื่อกำหนด `SKIP_DEPENDENCY_INSTALL=true`: `npx --yes --package=pnpm@9.15.0 --call 'pnpm install --frozen-lockfile && bash scripts/build-pages-canonical.sh shop'` (เปลี่ยน argument เป็น `seller` / `center`).
-- ต้องยืนยันหน้า HTML, JavaScript/CSS, noindex และทั้งหน้า Shop กับ API/รูปจริงหลัง build. Seller/Company ไม่รับรหัสผ่านจนกว่าจะผูก management/issuer ที่ทดสอบแล้ว. Worker รุ่นแรกขึ้นจากซอร์สที่ตรวจแล้วด้วย Cloudflare API ไม่ได้เปิด Workers Builds อัตโนมัติผ่าน GitHub.
+- ต้องยืนยันหน้า HTML, JavaScript/CSS, noindex และทั้งหน้า Shop กับ API/รูปจริงหลัง build. Seller/Company ไม่รับรหัสผ่านจนกว่าจะผูก management/issuer ที่ทดสอบแล้ว. Worker รุ่นออนไลน์ขึ้นจากซอร์สที่ตรวจแล้วด้วย Cloudflare API. GitHub Actions ตรวจเทสต์และบันเดิลแบบ dry-run เมื่อซอร์ส Worker เปลี่ยน แต่ไม่ publish หรือสลับเวอร์ชันอยู่เอง.
+
+## ตรวจแอป Android และ iOS โดยไม่แตะคีย์จริง
+
+- Workflow `.github/workflows/velnox-mobile-staging.yml` ใช้เฉพาะสาขา `cloudflare-staging` เมื่อโค้ดมือถือหรือ workflow เปลี่ยน. Android ตรวจ analyze และ unit/widget tests แล้วคอมไพล์ APK ของแพ็กเกจ `.preview`; macOS คอมไพล์สำหรับ iOS Simulator แบบไม่เซ็น.
+- โหมดแค็ตตาล็อกใช้ `--dart-define=VELNOX_CATALOG_ONLY=true` และ `--dart-define=VELNOX_API_BASE_URL=https://velnox-api.ma0979354966-js91934.workers.dev`. ข้อมูลสินค้าเป็นชุดทดสอบจาก Neon/R2, ไม่เปิดรับบัญชีจริงหรือสั่งซื้อในโหมดนี้.
+- Workflow ไม่เผยแพร่ไฟล์เซ็น debug เป็นอัปเดตของแอปเดิม. ก่อนส่ง APK ให้ติดตั้งทับหรือส่ง TestFlight ต้องใช้คีย์/Bundle ID เดิมที่ตรวจยืนยันแล้วตาม [คู่มือการเซ็นแอป](../SIGNING-TH.md).

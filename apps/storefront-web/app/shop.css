@@ -7,3 +7,9 @@
 .velshop .head-actions{display:flex;align-items:center;gap:.45rem}
 .velshop .account-nav{padding:.55rem .45rem;text-decoration:none;color:inherit;white-space:nowrap;font-size:.86rem;font-weight:750}
 .velshop .account-nav:hover,.velshop .account-nav:focus-visible{text-decoration:underline}
+
+.product-share{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-block:.75rem}
+.product-share button{display:inline-flex;align-items:center;gap:.4rem;border:1px solid #c8d2d7;background:#fff;color:#132c35;border-radius:8px;padding:.55rem .7rem;font:inherit}
+.product-share button:focus-visible,.product-share input:focus-visible{outline:2px solid #146c63;outline-offset:2px}
+.product-share span{font-size:.85rem}
+.product-share input{width:100%;min-width:0;border:1px solid #c8d2d7;border-radius:8px;padding:.5rem;font:inherit}

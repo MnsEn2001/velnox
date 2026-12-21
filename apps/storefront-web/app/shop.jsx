@@ -3,10 +3,11 @@ import Link from "next/link";
 import {useRouter} from "next/navigation";
 import { useEffect, useState } from "react";
 import "./shop.css";
+import {productFromURL, productURL, shareProductURL} from "./product-link.mjs";
 import {commerceOrigin as safeCommerceOrigin} from "./checkout/client.mjs";
 
 const categories = [["ทั้งหมด","grid"],["แฟชั่น","shirt"],["ไอที","headphones"],["บ้านและไลฟ์สไตล์","home"],["บิวตี้","bottle"]];
-const icons={grid:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",shirt:"m4 6 4-3 2 2h4l2-2 4 3-3 5-2-1v11H9V10l-2 1z",headphones:"M3 14v-2a9 9 0 0 1 18 0v2m-18 0h4v6H3zm14 0h4v6h-4z",home:"m3 10 9-7 9 7v10h-6v-6H9v6H3z",bottle:"M9 3h6m-5 0v5l-3 3v10h10V11l-3-3V3M7 15h10",search:"M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15zm5.5-2 5 5",bag:"M5 8h14l2 13H3L5 8zm4 2V6a3 3 0 0 1 6 0v4",arrow:"M5 12h14m-5-5 5 5-5 5",close:"m6 6 12 12M18 6 6 18"};
+const icons={grid:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",shirt:"m4 6 4-3 2 2h4l2-2 4 3-3 5-2-1v11H9V10l-2 1z",headphones:"M3 14v-2a9 9 0 0 1 18 0v2m-18 0h4v6H3zm14 0h4v6h-4z",home:"m3 10 9-7 9 7v10h-6v-6H9v6H3z",bottle:"M9 3h6m-5 0v5l-3 3v10h10V11l-3-3V3M7 15h10",search:"M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15zm5.5-2 5 5",bag:"M5 8h14l2 13H3L5 8zm4 2V6a3 3 0 0 1 6 0v4",arrow:"M5 12h14m-5-5 5 5-5 5",close:"m6 6 12 12M18 6 6 18",link:"M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l2-2"};
 function Icon({name}){return <svg className="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icons[name]}/></svg>;}
 const labels = { fashion: "แฟชั่น", tech: "ไอที", home: "บ้านและไลฟ์สไตล์", beauty: "บิวตี้" };
 const money = (satang) => new Intl.NumberFormat("th-TH",{style:"currency",currency:"THB",maximumFractionDigits:2,minimumFractionDigits:0}).format(satang/100);
@@ -24,6 +25,24 @@ export default function Shop({ apiOrigin, staging = false, commerceOrigin = "" }
   const [query,setQuery] = useState("");
   const [category,setCategory] = useState("ทั้งหมด");
   const [selected,setSelected] = useState(null);
+  const openProduct = (item) => {
+    window.history.pushState(null, "", productURL(window.location.href,item.id));
+    setSelected(item);
+  };
+  const clearProduct = () => {
+    window.history.replaceState(null, "", productURL(window.location.href,null));
+    setSelected(null);
+  };
+  useEffect(() => {
+    const restore = () => {
+      const product = productFromURL(window.location.href);
+      if (product) setScreen("home");
+      setSelected(product);
+    };
+    restore();
+    window.addEventListener("popstate",restore);
+    return () => window.removeEventListener("popstate",restore);
+  },[]);
   const [screen,setScreen] = useState("home");
   const [cart,setCart] = useState([]);
   const [retry,setRetry] = useState(0);
@@ -54,7 +73,7 @@ export default function Shop({ apiOrigin, staging = false, commerceOrigin = "" }
   const lineKey=(x)=>x.variantId??x.id;
   const qty=cart.reduce((n,c)=>n+c.qty,0);
   const change=(p,n)=>setCart(old=>{const prev=old.find(x=> lineKey(x)===lineKey(p)); const next=(prev?.qty??0)+n; return next<1?old.filter(x=>lineKey(x)!==lineKey(p)):prev?old.map(x=>lineKey(x)===lineKey(p)?{...x,qty:Math.min(next,99)}:x):[...old,{...p,qty:1}];});
-  const go=(page)=>{setScreen(page);setSelected(null);window.scrollTo(0,0);};
+  const go=(page)=>{setScreen(page);clearProduct();window.scrollTo(0,0);};
   return <div className="velshop">
     <header><div className="head"><button className="brand" onClick={()=>go("home")} aria-label="หน้าแรก VelShop"><img src="/velnox.svg" alt="Velnox"/></button><label className="search"><Icon name="search"/><input aria-label="ค้นหาสินค้า" placeholder="ค้นหาสินค้า" maxLength={80} value={query} onChange={e=>{setQuery(e.target.value);if(apiOrigin)setStatus("loading");setScreen("home");}}/></label><div className="head-actions">{showAccount&&<Link className="account-nav" href="/account">บัญชี</Link>}<button className="cart" onClick={()=>go("cart")}>ตะกร้า <b>{qty}</b></button></div></div></header>
     <main>
@@ -66,11 +85,11 @@ export default function Shop({ apiOrigin, staging = false, commerceOrigin = "" }
       {status==="loading" && <p role="status" className="empty">กำลังโหลดสินค้า…</p>}
       {(status==="error"||status==="missing") && <div className="empty" role="status"><p>{status==="error"?"ยังโหลดสินค้าไม่ได้":"ยังไม่ได้เชื่อม API แค็ตตาล็อก"}</p>{status==="error"&&<button onClick={()=>{setStatus("loading");setRetry(x=>x+1);}}>ลองใหม่</button>}</div>}
       {status==="ready"&&visible.length===0&&<p role="status" className="empty">ไม่พบสินค้าในหมวดหรือคำค้นนี้</p>}
-      {status==="ready"&&visible.length>0&&<div className="grid">{visible.map(x=><button key={x.id} className="tile" onClick={()=>setSelected(x)}><div className="photo">{thumb(x)?<img src={thumb(x)} alt="" loading="lazy"/>:<div aria-hidden="true">V</div>}</div><div className="info"><small>{labels[x.category] || x.category || "สินค้าทั่วไป"}</small><strong>{x.title}</strong>{x.sku&&<small className="basket-sku">รุ่น {x.sku}</small>}<p>{money(x.priceSatang)}</p></div></button>)}</div>}
+      {status==="ready"&&visible.length>0&&<div className="grid">{visible.map(x=><button key={x.id} className="tile" onClick={()=>openProduct(x)}><div className="photo">{thumb(x)?<img src={thumb(x)} alt="" loading="lazy"/>:<div aria-hidden="true">V</div>}</div><div className="info"><small>{labels[x.category] || x.category || "สินค้าทั่วไป"}</small><strong>{x.title}</strong>{x.sku&&<small className="basket-sku">รุ่น {x.sku}</small>}<p>{money(x.priceSatang)}</p></div></button>)}</div>}
       </section></>}
     </main>
     <nav className="bottom" aria-label="เมนูหลัก"><button aria-current={screen==="home"?"page":undefined} onClick={()=>go("home")}><Icon name="home"/><span>หน้าแรก</span></button><button onClick={()=>{go("home");setTimeout(()=>document.querySelector(".search input")?.focus(),0);}}><Icon name="search"/><span>ค้นหา</span></button><button aria-current={screen==="cart"?"page":undefined} onClick={()=>go("cart")}><Icon name="bag"/><span>ตะกร้า ({qty})</span></button></nav>
-    {selected&&<ProductDialog key={selected.id} item={selected} apiOrigin={apiOrigin} onClose={()=>setSelected(null)} onAdd={(product)=>{if(connectedCommerce&&product.variantId){router.push("/checkout?variant="+encodeURIComponent(product.variantId));return;}change(product,1);go("cart");}} />}
+    {selected&&<ProductDialog key={selected.id??"invalid"} item={selected} apiOrigin={apiOrigin} onClose={clearProduct} onAdd={(product)=>{if(connectedCommerce&&product.variantId){clearProduct();router.push("/checkout?variant="+encodeURIComponent(product.variantId));return;}change(product,1);go("cart");}} />}
   </div>;
 }
 function ProductDialog({item,apiOrigin,onClose,onAdd}) {
@@ -78,8 +97,21 @@ function ProductDialog({item,apiOrigin,onClose,onAdd}) {
   const [variantId,setVariantId]=useState("");
   const [state,setState]=useState("loading");
   const [attempt,setAttempt]=useState(0);
+  const [shareStatus,setShareStatus]=useState("");
+  const [shareLink,setShareLink]=useState("");
+  async function copyLink() {
+    const url=shareProductURL(window.location.href,item.id);
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareStatus("คัดลอกลิงก์แล้ว");
+    } catch {
+      setShareLink(url);
+      setShareStatus("เลือกและคัดลอกลิงก์ด้านล่าง");
+    }
+  }
   useEffect(()=>{const d=document.getElementById("product-dialog");d.showModal();return ()=>d.close();},[]);
   useEffect(()=>{
+    if(item.invalid){setState("unavailable");return;}
     const c=new AbortController();
     const timer=setTimeout(()=>c.abort("timeout"),7000);
     async function load() {
@@ -100,13 +132,15 @@ function ProductDialog({item,apiOrigin,onClose,onAdd}) {
     }
     void load();
     return ()=>{clearTimeout(timer);c.abort();};
-  },[apiOrigin,item.id,attempt]);
+  },[apiOrigin,item.id,item.invalid,attempt]);
   const shown=detail??item;
   const chosen=detail?.variants.find(v=>v.id===variantId&&v.available===true);
   const purchasable=state==="ready"&&Boolean(chosen);
   const available=detail?.variants.some(v=>v.available===true);
   const label=state==="loading"?"กำลังตรวจราคาและสต็อก":state==="unavailable"?"สินค้าไม่เปิดขาย":state==="error"?"ยังเพิ่มสินค้าไม่ได้":purchasable?"เพิ่มลงตะกร้า":available?"เลือกตัวเลือกก่อน":"สินค้าหมด";
-  return <dialog id="product-dialog" aria-labelledby="product-title" onCancel={onClose} onClick={e=>{if(e.target===e.currentTarget)onClose();}}><div className="detail"><button aria-label="ปิดรายละเอียด" className="close" onClick={onClose} autoFocus><Icon name="close"/></button>{thumb(shown)&&<img src={thumb(shown)} alt=""/>}<section><p className="eyebrow">{shown.storeName}</p><h2 id="product-title">{shown.title}</h2><p>{shown.description||"ยังไม่มีรายละเอียดสินค้า"}</p>
+  return <dialog id="product-dialog" aria-labelledby="product-title" onCancel={onClose} onClick={e=>{if(e.target===e.currentTarget)onClose();}}><div className="detail"><button aria-label="ปิดรายละเอียด" className="close" onClick={onClose} autoFocus><Icon name="close"/></button>{thumb(shown)&&<img src={thumb(shown)} alt=""/>}<section><p className="eyebrow">{shown.storeName}</p><h2 id="product-title">{state==="unavailable"?"ไม่พบสินค้านี้":shown.title||"รายละเอียดสินค้า"}</h2>
+  {state==="unavailable"?<p role="status">สินค้านี้อาจถูกนำออกหรือเปิดจากลิงก์ที่ไม่ถูกต้อง</p>:state==="ready"&&<p>{shown.description||"ยังไม่มีรายละเอียดสินค้า"}</p>}
+  {state==="ready"&&<div className="product-share"><button type="button" onClick={copyLink}><Icon name="link"/> คัดลอกลิงก์สินค้า</button><span role="status">{shareStatus}</span>{shareLink&&<input aria-label="ลิงก์สินค้า" value={shareLink} readOnly onFocus={e=>e.target.select()}/>}</div>}
   {state==="ready"&&detail?.variants.length>0&&<fieldset className="variants"><legend>ตัวเลือกสินค้า</legend>{detail.variants.map(v=><label key={v.id}><input type="radio" name="variant" checked={variantId===v.id} disabled={v.available!==true} onChange={()=>setVariantId(v.id)} /><span>{v.sku}<small>{v.available===true?"มีสินค้า":"สินค้าหมด"}</small></span><strong>{money(v.priceSatang)}</strong></label>)}</fieldset>}
   {state==="error"&&<p className="detail-error" role="status">โหลดตัวเลือกสินค้าไม่ได้ <button className="retry" onClick={()=>{setState("loading");setAttempt(x=>x+1);}}>ลองใหม่</button></p>}
   {state==="ready"&&<p className="price">{chosen?money(chosen.priceSatang):money(shown.priceSatang)}</p>}
