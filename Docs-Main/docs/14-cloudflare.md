@@ -1,0 +1,15 @@
+# Cloudflare provisioning runbook
+1. สร้าง Cloudflare account, เปิด MFA, ตั้ง billing alerts; ตรวจชื่อโดเมนและสิทธิ์ก่อนซื้อ. เพิ่ม DNS zone และตรวจ nameservers/TLS.
+2. แยก staging/production เป็น Worker names, R2 buckets, queues/DLQ, Durable Object namespaces, Hyperdrive configs, Stream credentials และ secrets คนละชุด; ห้ามใช้ข้อมูลจริงใน staging.
+3. สร้าง storefront/seller/creator/admin/support dynamic Next.js ด้วย OpenNext; pin Node/pnpm/Next/OpenNext/Wrangler versions ที่ทดสอบร่วมกัน. Build แล้ว preview ใน workerd ก่อน deploy. Business/docs static export ไป Pages; ถ้าต้อง SSR ให้ย้ายไป Workers.
+4. Gateway Worker route api.<domain>; origin NestJS บน Cloudflare Containers หากบัญชี/region/runtime รองรับและผ่าน POC มิฉะนั้นใช้ managed Node container ภายนอก. Origin ตรวจ service credential และไม่เปิด admin endpoints สาธารณะ; rotate credentials. Gateway strip client-supplied internal headers, forward trace ID, enforce size/rate limits; origin ตรวจ JWT/RBAC ซ้ำ.
+5. R2 private bucket: upload intent ตรวจ owner/type/size, signed PUT อายุสั้น, finalize ตรวจ object metadata และ scan; public delivery เฉพาะ approved asset ผ่าน media hostname; lifecycle cleanup orphan. CORS จำกัด origins.
+6. Stream direct creator upload, webhook verify, processing/ready/failed states, signed playback สำหรับ private media; live input key ห้ามส่งให้บุคคลอื่น; moderation/report/stop controls; บันทึก usage minutes.
+7. Durable Objects room per conversation/live room; auth ก่อน upgrade และทุก action, reconnect cursor, durable message IDs, persist authoritative message to Neon ก่อน ack; hibernation และ rate limits; ไม่ใช้ memory เป็นประวัติถาวร.
+8. Queues consumer ack หลัง commit; retry bounded, DLQ alert, replay with same event ID. Cron สำหรับ outbox sweep/reconciliation; ใช้ lease กัน overlap. Redis/BullMQ ใช้เฉพาะงานที่ต้อง persistent Node runtime; ห้ามส่ง job เดียวสองระบบโดยไม่มี dedupe.
+9. Hyperdrive สำหรับ Worker SQL ที่รองรับ driver; ปิด caching สำหรับ transaction-sensitive reads; Neon pooled URL สำหรับ Node และ direct URL สำหรับ migration. ทดสอบ concurrent checkout และ rollback.
+10. เปิด WAF/rate limits/Turnstile ตาม risk; admin ใช้ Access + application RBAC/MFA; CSP, HSTS หลังตรวจ TLS, CORS allowlist, redact logs; ทดสอบ bypass origin.
+11. ตั้ง custom domains หลัง staging smoke ผ่าน; production deploy ผ่าน protected environment และ manual approval; บันทึก deployment IDs และ rollback target.
+
+## สถาปัตยกรรมที่เจ้าของกำหนดล่าสุด
+สำหรับ VelShop, VelSeller และ VelCenter ให้ใช้ **Cloudflare Pages แบบ static export คนละโปรเจกต์** ไม่เปิด Pages Functions สำหรับ business logic. ข้อกำหนดนี้แทนคำแนะนำเดิมให้ใช้ OpenNext/SSR สำหรับสามเว็บดังกล่าว. Backend แยกเป็น **Cloudflare Workers API**; Neon ยังเป็นฐานข้อมูล. Worker catalog ที่ใช้กับ Pages มี allowlist เฉพาะ staging Shop และใช้ service binding ไปยัง catalog เดิม โดยยังไม่เปิด API บัญชี/คำสั่งซื้อจากอินเทอร์เน็ต. การเปิด API protected ต้องทดสอบที่ staging ก่อนและไม่อัปเกรดแพ็กเกจเอง. ดู [คู่มือ Pages/Workers staging](../runbooks/pages-workers-staging.md).

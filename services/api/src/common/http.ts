@@ -40,11 +40,6 @@ export class GatewayAuthMiddleware implements NestMiddleware {
   }
 
   use(req: RequestWithContext, res: Response, next: NextFunction): void {
-    const path = req.path;
-    if (path === "/v1/health" || path === "/v1/health/ready") {
-      next();
-      return;
-    }
     const provided = req.headers["x-velnox-gateway-token"];
     const token = Array.isArray(provided) ? provided[0] : provided;
     if (!token || !constantTimeEquals(token, this.expectedToken)) {

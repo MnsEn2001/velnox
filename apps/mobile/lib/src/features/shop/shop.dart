@@ -1,0 +1,650 @@
+import "dart:async";
+import "dart:convert";
+import "package:flutter/material.dart";
+import "package:flutter/services.dart";
+import "package:http/http.dart" as http;
+import "../../theme/tokens.dart";
+
+const _mint = Color(0xFFECFDF5);
+const _categories = <String, String>{
+  "": "ทั้งหมด",
+  "fashion": "แฟชั่น",
+  "tech": "ไอที",
+  "home": "บ้านและไลฟ์สไตล์",
+  "beauty": "บิวตี้"
+};
+String _money(int amount) =>
+    "฿${(amount / 100).toStringAsFixed(amount % 100 == 0 ? 0 : 2)}";
+
+class Item {
+  const Item(this.id, this.title, this.description, this.category, this.store,
+      this.price, this.available, this.image, this.asset);
+  final String id, title, description, category, store, image, asset;
+  final int price;
+  final bool available;
+  static Item? parse(dynamic value) {
+    if (value is! Map ||
+        value["id"] is! String ||
+        value["title"] is! String ||
+        value["priceSatang"] is! int ||
+        (value["priceSatang"] as int) < 0) {
+      return null;
+    }
+    String field(String key) =>
+        value[key] is String ? value[key] as String : "";
+    return Item(
+        field("id"),
+        field("title"),
+        field("description"),
+        field("category"),
+        field("storeName"),
+        value["priceSatang"] as int,
+        value["available"] == true,
+        field("imageUrl"),
+        field("asset"));
+  }
+}
+
+class ShopApp extends StatelessWidget {
+  const ShopApp({super.key, required this.preview, required this.origin});
+  final bool preview;
+  final String origin;
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: "VelShop",
+        theme: buildVelnoxTheme(),
+        home: ShopHome(preview: preview, origin: origin),
+      );
+}
+
+class ShopHome extends StatefulWidget {
+  const ShopHome({super.key, required this.preview, required this.origin});
+  final bool preview;
+  final String origin;
+  @override
+  State<ShopHome> createState() => _ShopHomeState();
+}
+
+class _ShopHomeState extends State<ShopHome> {
+  final _client = http.Client();
+  final _search = TextEditingController();
+  final _focus = FocusNode();
+  final _scroll = ScrollController();
+  final GlobalKey _catalog = GlobalKey();
+  final Map<String, ({Item product, int count})> _cart = {};
+  late Future<List<Item>> _products;
+  String _category = "";
+  int _page = 0;
+  late bool _preview;
+  bool _sort = false;
+  int? _demoCarrier;
+  bool _demoConfirmed = false;
+  Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    _preview = widget.preview;
+    _products = _load("");
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _search.dispose();
+    _focus.dispose();
+    _scroll.dispose();
+    _client.close();
+    super.dispose();
+  }
+
+  Future<List<Item>> _load(String query) async {
+    final dynamic rows;
+    if (_preview) {
+      rows =
+          jsonDecode(await rootBundle.loadString("assets/shop/catalog.json"));
+    } else {
+      final origin = Uri.tryParse(widget.origin);
+      if (origin == null || origin.host.isEmpty || origin.scheme != "https") {
+        throw const FormatException("Missing HTTPS API");
+      }
+      final uri = origin.resolve("/v1/catalog/products").replace(
+          queryParameters: {
+            "limit": "24",
+            if (query.trim().isNotEmpty) "q": query.trim()
+          });
+      final response = await _client.get(uri, headers: {
+        "Accept": "application/json"
+      }).timeout(const Duration(seconds: 8));
+      if (response.statusCode != 200) {
+        throw const FormatException("Catalog unavailable");
+      }
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (data is! Map) throw const FormatException("Invalid catalog");
+      rows = data["items"];
+    }
+    if (rows is! List) throw const FormatException("Invalid catalog");
+    return rows.map(Item.parse).whereType<Item>().toList(growable: false);
+  }
+
+  void _switchSource() {
+    _debounce?.cancel();
+    setState(() {
+      _preview = !_preview;
+      _category = "";
+      _cart.clear();
+      _search.clear();
+      _demoCarrier = null;
+      _demoConfirmed = false;
+      _page = 0;
+      _products = _load("");
+    });
+  }
+
+  void _updateSearch(String input) {
+    if (_preview) {
+      setState(() {});
+      return;
+    }
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 275), () {
+      if (mounted) setState(() => _products = _load(input));
+    });
+  }
+
+  void _change(Item p, int delta) => setState(() {
+        final n = (_cart[p.id]?.count ?? 0) + delta;
+        if (n <= 0) {
+          _cart.remove(p.id);
+        } else {
+          _cart[p.id] = (product: p, count: n.clamp(1, 99));
+        }
+      });
+  void _go(int page) {
+    setState(() => _page = page);
+    if (page == 1) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focus.requestFocus();
+      });
+    }
+  }
+
+  Future<List<({String id, String sku, int price, bool available})>>
+      _loadVariants(String id) async {
+    final base = Uri.parse(widget.origin);
+    if (base.scheme != "https" || base.host.isEmpty) {
+      throw const FormatException("Missing HTTPS API");
+    }
+    final response = await _client
+        .get(base.resolve("/v1/catalog/products/${Uri.encodeComponent(id)}"))
+        .timeout(const Duration(seconds: 8));
+    if (response.statusCode != 200) {
+      throw const FormatException("Product unavailable");
+    }
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
+    if (data is! Map || data["id"] != id || data["variants"] is! List) {
+      throw const FormatException("Invalid product");
+    }
+    return <({String id, String sku, int price, bool available})>[
+      for (final variant in data["variants"] as List)
+        if (variant is Map &&
+            variant["id"] is String &&
+            variant["sku"] is String &&
+            variant["priceSatang"] is int &&
+            (variant["priceSatang"] as int) >= 0)
+          (
+            id: variant["id"] as String,
+            sku: variant["sku"] as String,
+            price: variant["priceSatang"] as int,
+            available: variant["available"] == true
+          )
+    ];
+  }
+
+  void _detail(Item p) {
+    var requested = _preview ? null : _loadVariants(p.id);
+    String? selected;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, redraw) {
+        Widget action(Item picked, bool enabled) => FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: VelnoxTokens.emerald,
+                foregroundColor: VelnoxTokens.ink,
+              ),
+              onPressed: enabled
+                  ? () {
+                      _change(picked, 1);
+                      Navigator.pop(ctx);
+                      _go(2);
+                    }
+                  : null,
+              child: Text(enabled ? "เพิ่มลงตะกร้า" : "ยังเพิ่มลงตะกร้าไม่ได้"),
+            );
+        return SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(
+                        height: 224, child: _Image(item: p, preview: _preview)),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(p.store,
+                      style: const TextStyle(
+                          color: VelnoxTokens.emeraldDark,
+                          fontWeight: FontWeight.w700)),
+                  Text(p.title, style: Theme.of(ctx).textTheme.titleLarge),
+                  const SizedBox(height: 8),
+                  Text(p.description.isEmpty
+                      ? "ยังไม่มีรายละเอียดสินค้า"
+                      : p.description),
+                  const SizedBox(height: 8),
+                  if (_preview) ...[
+                    Text(_money(p.price)),
+                    action(p, p.available),
+                  ] else
+                    FutureBuilder(
+                        future: requested,
+                        builder: (ctx, snapshot) {
+                          if (snapshot.connectionState !=
+                              ConnectionState.done) {
+                            return const Text("กำลังตรวจราคาและสต็อก");
+                          }
+                          if (snapshot.hasError) {
+                            return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text("โหลดตัวเลือกสินค้าไม่ได้"),
+                                  TextButton(
+                                      onPressed: () => redraw(() {
+                                            requested = _loadVariants(p.id);
+                                            selected = null;
+                                          }),
+                                      child: const Text("ลองใหม่"))
+                                ]);
+                          }
+                          final variants = snapshot.data ?? [];
+                          final choices =
+                              variants.where((v) => v.available).toList();
+                          final id = selected ??
+                              (choices.length == 1 ? choices.first.id : null);
+                          final matching = choices.where((v) => v.id == id);
+                          final chosen =
+                              matching.isEmpty ? null : matching.first;
+                          final picked = chosen == null
+                              ? p
+                              : Item(
+                                  chosen.id,
+                                  "${p.title} · ${chosen.sku}",
+                                  p.description,
+                                  p.category,
+                                  p.store,
+                                  chosen.price,
+                                  chosen.available,
+                                  p.image,
+                                  p.asset);
+                          return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (variants.isNotEmpty)
+                                  const Text("ตัวเลือกสินค้า"),
+                                for (final v in variants)
+                                  RadioListTile<String>(
+                                    title: Text(v.sku),
+                                    subtitle: Text(v.available
+                                        ? _money(v.price)
+                                        : "สินค้าหมด"),
+                                    value: v.id,
+                                    groupValue: id,
+                                    onChanged: v.available
+                                        ? (value) =>
+                                            redraw(() => selected = value)
+                                        : null,
+                                  ),
+                                if (chosen != null)
+                                  Text(_money(chosen.price),
+                                      style: const TextStyle(
+                                          fontSize: 21,
+                                          color: VelnoxTokens.emeraldDark,
+                                          fontWeight: FontWeight.w800)),
+                                action(picked, chosen != null),
+                              ]);
+                        }),
+                ]),
+          ),
+        );
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final qty = _cart.values.fold<int>(0, (n, x) => n + x.count);
+    return Scaffold(
+      appBar: AppBar(
+          backgroundColor: Colors.white,
+          title: Image.asset(VelnoxTokens.horizontalLightLogoAsset,
+              width: 124, fit: BoxFit.contain, semanticLabel: "Velnox"),
+          actions: [
+            if (widget.preview && widget.origin.isNotEmpty)
+              TextButton(
+                  onPressed: _switchSource,
+                  child: Text(_preview ? "ฐานทดสอบ" : "ทดลอง")),
+            IconButton(
+                tooltip: "ตะกร้า",
+                onPressed: () => _go(2),
+                icon: Badge(
+                    label: Text("$qty"),
+                    isLabelVisible: qty > 0,
+                    child: const Icon(Icons.shopping_bag_outlined)))
+          ]),
+      bottomNavigationBar: NavigationBar(
+          backgroundColor: Colors.white,
+          indicatorColor: _mint,
+          selectedIndex: _page,
+          onDestinationSelected: _go,
+          destinations: const [
+            NavigationDestination(
+                icon: Icon(Icons.home_outlined), label: "หน้าแรก"),
+            NavigationDestination(icon: Icon(Icons.search), label: "ค้นหา"),
+            NavigationDestination(
+                icon: Icon(Icons.shopping_bag_outlined), label: "ตะกร้า"),
+          ]),
+      body: SafeArea(
+          top: false,
+          child: Center(
+              child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 900),
+            child: _page == 2 ? _basket() : _storefront(),
+          ))),
+    );
+  }
+
+  Widget _storefront() => CustomScrollView(controller: _scroll, slivers: [
+        SliverPadding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+            sliver: SliverList.list(children: [
+              TextField(
+                  controller: _search,
+                  focusNode: _focus,
+                  onChanged: _updateSearch,
+                  maxLength: 80,
+                  decoration: const InputDecoration(
+                      counterText: "",
+                      hintText: "ค้นหาสินค้า",
+                      prefixIcon: Icon(Icons.search),
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(12)),
+                          borderSide: BorderSide.none))),
+              if (_preview)
+                const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Text("โหมดทดลอง · ไม่มีการสั่งซื้อหรือชำระเงินจริง",
+                        style: TextStyle(
+                            color: VelnoxTokens.warning, fontSize: 12))),
+              if (_search.text.isEmpty) _hero(),
+              SizedBox(
+                  height: 60,
+                  child: ListView(scrollDirection: Axis.horizontal, children: [
+                    for (final c in _categories.entries)
+                      Padding(
+                          padding: const EdgeInsets.only(right: 7),
+                          child: ChoiceChip(
+                              selectedColor: _mint,
+                              label: Text(c.value),
+                              selected: _category == c.key,
+                              onSelected: (_) =>
+                                  setState(() => _category = c.key)))
+                  ])),
+              Row(key: _catalog, children: [
+                Expanded(
+                    child: Text(
+                        _search.text.isNotEmpty ? "ผลการค้นหา" : "สินค้าแนะนำ",
+                        style: const TextStyle(
+                            fontSize: 21, fontWeight: FontWeight.w800))),
+                TextButton(
+                    onPressed: () => setState(() => _sort = !_sort),
+                    child: Text(_sort ? "ราคา: ต่ำไปสูง" : "จัดเรียงราคา"))
+              ]),
+            ])),
+        FutureBuilder<List<Item>>(
+            future: _products,
+            builder: (ctx, s) {
+              if (s.connectionState != ConnectionState.done) {
+                return const SliverToBoxAdapter(
+                    child: Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Center(child: CircularProgressIndicator())));
+              }
+              if (s.hasError) {
+                return SliverToBoxAdapter(
+                    child: Center(
+                        child: Column(children: [
+                  Text(widget.origin.isEmpty
+                      ? "ยังไม่ได้เชื่อม API แค็ตตาล็อก"
+                      : "ยังโหลดสินค้าไม่ได้"),
+                  if (widget.preview && widget.origin.isNotEmpty)
+                    TextButton(
+                        onPressed: () =>
+                            setState(() => _products = _load(_search.text)),
+                        child: const Text("ลองใหม่")),
+                ])));
+              }
+              final items = s.data!
+                  .where((p) =>
+                      (_category.isEmpty || p.category == _category) &&
+                      (!_preview ||
+                          p.title
+                              .toLowerCase()
+                              .contains(_search.text.trim().toLowerCase())))
+                  .toList();
+              if (_sort) items.sort((a, b) => a.price.compareTo(b.price));
+              if (items.isEmpty) {
+                return const SliverToBoxAdapter(
+                    child: Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Text("ไม่พบสินค้าในหมวดหรือคำค้นนี้")));
+              }
+              return SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 15),
+                  sliver: SliverGrid.builder(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount:
+                            MediaQuery.sizeOf(context).width >= 750 ? 4 : 2,
+                        crossAxisSpacing: 9,
+                        mainAxisSpacing: 9,
+                        childAspectRatio: .73),
+                    itemCount: items.length,
+                    itemBuilder: (_, i) {
+                      final p = items[i];
+                      return Card(
+                          clipBehavior: Clip.antiAlias,
+                          elevation: 0,
+                          margin: EdgeInsets.zero,
+                          child: InkWell(
+                              onTap: () => _detail(p),
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                        child: SizedBox(
+                                            width: double.infinity,
+                                            child: _Image(
+                                                item: p, preview: _preview))),
+                                    Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                            9, 7, 9, 9),
+                                        child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                  _categories[p.category] ??
+                                                      "สินค้าทั่วไป",
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .bodySmall),
+                                              Text(p.title,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w700)),
+                                              Text(_money(p.price),
+                                                  style: const TextStyle(
+                                                      color: VelnoxTokens
+                                                          .emeraldDark,
+                                                      fontWeight:
+                                                          FontWeight.w900)),
+                                            ]))
+                                  ])));
+                    },
+                  ));
+            }),
+      ]);
+  Widget _hero() => ClipRRect(
+      borderRadius: BorderRadius.circular(17),
+      child: DecoratedBox(
+          decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                  colors: [Color(0xFFEDF7F3), Color(0xFFEDF7F3)])),
+          child: Stack(children: [
+            const Positioned(
+                right: 12,
+                top: 6,
+                bottom: 0,
+                child: Align(
+                    child: Text("V",
+                        style: TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 126,
+                            color: Color(0x24309871))))),
+            Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text("VELSHOP MARKETPLACE",
+                          style: TextStyle(
+                              color: VelnoxTokens.emeraldDark,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1)),
+                      const Text("ช้อปในแบบของคุณ",
+                          style: TextStyle(
+                              color: VelnoxTokens.ink,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 26)),
+                      const Text("ค้นพบของที่ใช่ จากร้านค้าที่คุณเลือก",
+                          style: TextStyle(color: VelnoxTokens.emeraldDark)),
+                      const SizedBox(height: 9),
+                      FilledButton(
+                          style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFFA7F3D0),
+                              foregroundColor: VelnoxTokens.ink),
+                          onPressed: () {
+                            final ctx = _catalog.currentContext;
+                            if (ctx != null) {
+                              Scrollable.ensureVisible(ctx,
+                                  duration: const Duration(milliseconds: 280));
+                            }
+                          },
+                          child: const Text("เลือกดูสินค้า")),
+                    ])),
+          ])));
+  Widget _basket() => ListView(padding: const EdgeInsets.all(14), children: [
+        TextButton(
+            onPressed: () => _go(0), child: const Text("‹ กลับไปซื้อสินค้า")),
+        const Text("ตะกร้าของฉัน",
+            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+        if (_cart.isEmpty) const Text("ยังไม่มีสินค้าในตะกร้า"),
+        for (final row in _cart.values)
+          Card(
+              child: ListTile(
+                  title: Text(row.product.title),
+                  subtitle: Text(_money(row.product.price)),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(
+                        tooltip: "ลดจำนวน",
+                        onPressed: () => _change(row.product, -1),
+                        icon: const Icon(Icons.remove)),
+                    Text("${row.count}"),
+                    IconButton(
+                        tooltip: "เพิ่มจำนวน",
+                        onPressed: () => _change(row.product, 1),
+                        icon: const Icon(Icons.add)),
+                  ]))),
+        if (_cart.isNotEmpty) ...[
+          Text(
+              "ยอดสินค้า ${_money(_cart.values.fold<int>(0, (n, x) => n + x.product.price * x.count))}",
+              style: const TextStyle(fontWeight: FontWeight.w900)),
+          if (_preview) ...[
+            const SizedBox(height: 14),
+            const Text("ทดลองเลือกขนส่ง",
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const Text("ชื่อบริการและราคาเป็นตัวอย่าง ไม่ได้ส่งคำสั่งซื้อ"),
+            RadioListTile<int>(
+                title: const Text("ประหยัด · 3–5 วัน · ฿29"),
+                value: 29,
+                groupValue: _demoCarrier,
+                onChanged: (v) => setState(() {
+                      _demoCarrier = v;
+                      _demoConfirmed = false;
+                    })),
+            RadioListTile<int>(
+                title: const Text("ส่งด่วน · 1–2 วัน · ฿49"),
+                value: 49,
+                groupValue: _demoCarrier,
+                onChanged: (v) => setState(() {
+                      _demoCarrier = v;
+                      _demoConfirmed = false;
+                    })),
+            FilledButton(
+                onPressed: _demoCarrier == null
+                    ? null
+                    : () => setState(() => _demoConfirmed = true),
+                child: const Text("ยืนยันขนส่งตัวอย่าง")),
+            if (_demoConfirmed)
+              const Text("บันทึกตัวเลือกในหน้านี้แล้ว · ไม่ได้สั่งซื้อ"),
+          ] else
+            const Text(
+                "ยังไม่เปิดสั่งซื้อ ระบบจริงจะให้คุณเลือกขนส่งก่อนชำระเงิน"),
+        ]
+      ]);
+}
+
+class _Image extends StatelessWidget {
+  const _Image({required this.item, required this.preview});
+  final Item item;
+  final bool preview;
+  @override
+  Widget build(BuildContext context) {
+    const placeholder = ColoredBox(
+        color: Color(0xFFEFF3F3),
+        child: Center(
+            child: Icon(Icons.inventory_2_outlined, color: Color(0xFF64748B))));
+    if (preview &&
+        RegExp(r"^assets/shop/demo/[a-z]+\.png$").hasMatch(item.asset)) {
+      return Image.asset(item.asset,
+          fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder);
+    }
+    final url = Uri.tryParse(item.image);
+    if (url?.scheme == "https" && url!.host.isNotEmpty) {
+      return Image.network(item.image,
+          fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder);
+    }
+    return placeholder;
+  }
+}

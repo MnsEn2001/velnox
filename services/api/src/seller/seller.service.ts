@@ -146,7 +146,7 @@ export class SellerService {
         [randomUUID(), actor.userId, name, description],
       );
       const store = rows[0];
-      if (!store) throw new VelnoxError("INTERNAL", "failed to create store");
+      if (!store) throw new VelnoxError("INVARIANT_VIOLATION", "failed to create store");
       await q.query(
         `INSERT INTO store_members (store_id, user_id, role, invited_by)
          VALUES ($1, $2, 'seller_owner', NULL)`,

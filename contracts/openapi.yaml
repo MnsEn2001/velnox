@@ -17,6 +17,509 @@ paths:
           description: Service and database readiness
         '503':
           description: Dependency unavailable
+  /v1/checkout/quotes:
+    post:
+      operationId: createCheckoutQuote
+      description: Staging-only. Creates a persisted 15-minute quote from the authenticated buyer's live cart and configured postal-code rates. Does not reserve inventory or create an order.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                postalCode: {type: string, pattern: '^[0-9]{5}$'}
+                addressId: {type: string, format: uuid, description: Saved address owned by the authenticated buyer}
+              oneOf:
+                - {required: [postalCode]}
+                - {required: [addressId]}
+      responses:
+        '201':
+          description: Owner-only open quote
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CheckoutQuote'}
+        '400': {description: Invalid request inputs}
+        '401': {description: Missing, invalid or revoked session}
+        '403': {description: An active buyer grant is required}
+        '404': {description: Saved address is missing or not owned by this buyer}
+        '409': {description: Empty or unavailable cart, or no configured offer for this postcode}
+        '429': {description: Quote creation rate limit reached}
+        '503': {description: Staging shipping offers are not available}
+  /v1/checkout/quotes/{quoteId}:
+    parameters:
+      - {name: quoteId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: getCheckoutQuote
+      description: Reads the buyer's persisted snapshot; does not refresh shipping rates or reprice the cart.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Own unexpired quote
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CheckoutQuote'}
+        '400': {description: Invalid quote identifier}
+        '401': {description: Missing, invalid or revoked session}
+        '403': {description: An active buyer grant is required}
+        '404': {description: Quote not found for this owner}
+        '409': {description: Quote expired or saved destination changed}
+        '503': {description: Staging shipping offers are not available}
+  /v1/checkout/quotes/{quoteId}/selection:
+    parameters:
+      - {name: quoteId, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: selectCheckoutCarriers
+      description: Persists exactly one buyer-selected offer per store shipment after repricing the cart and revalidating the same rates. Does not place an order or dispatch.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [selections]
+              properties:
+                selections:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: {$ref: '#/components/schemas/CheckoutSelection'}
+      responses:
+        '200':
+          description: Persisted selections and rounded whole-baht total
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CheckoutQuote'}
+        '400': {description: Invalid, incomplete, duplicate, or ineligible selections}
+        '401': {description: Missing, invalid or revoked session}
+        '403': {description: An active buyer grant is required}
+        '404': {description: Quote not found for this owner}
+        '409': {description: Expired quote, revised cart, changed offers, or unavailable product}
+        '503': {description: Staging shipping offers are not available}
+  /v1/checkout/staging-orders:
+    post:
+      operationId: createStagingOrder
+      description: Staging and explicitly enabled only. Creates unpaid, unshippable test order records and reserves inventory for five minutes. Replaying the same idempotency key for the same quote returns the same order resource. No payment or booking is sent.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [quoteId, idempotencyKey]
+              properties:
+                quoteId: {type: string, format: uuid}
+                idempotencyKey: {type: string, format: uuid}
+      responses:
+        '201':
+          description: Own persisted unpaid staging order or its idempotent replay
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StagingOrder'}
+        '400': {description: Invalid request or foreign input fields}
+        '401': {description: Missing or invalid session}
+        '403': {description: Active buyer role required}
+        '404': {description: Quote not owned by this buyer or missing}
+        '409': {description: Quote changed, expired, unselected, consumed, quantities unavailable, or idempotency conflict}
+        '503': {description: Staging orders or staging quotes disabled}
+  /v1/checkout/staging-orders/{orderId}:
+    parameters:
+      - {name: orderId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: getStagingOrder
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Owner's persisted staging order and its current reservation status
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StagingOrder'}
+        '400': {description: Invalid order identifier}
+        '401': {description: Missing or invalid session}
+        '403': {description: Active buyer role required}
+        '404': {description: Missing or not owned by caller}
+        '503': {description: Staging route unavailable in this environment}
+    delete:
+      operationId: cancelStagingOrder
+      description: Cancels the owner's unpaid staging order and releases its stock once. Never deletes the audit record.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Cancelled order or its already-terminal state
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StagingOrder'}
+        '400': {description: Invalid order identifier}
+        '401': {description: Missing or invalid session}
+        '403': {description: Active buyer role required}
+        '404': {description: Missing or not owned by caller}
+        '503': {description: Staging route unavailable in this environment}
+  /v1/cart:
+    get:
+      operationId: getShopperCart
+      description: Returns the authenticated buyer's persisted selections. Prices are current catalog observations, not a checkout quote.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Own cart with availability and current prices; never reserves inventory
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShopperCart'}
+        '401': {description: Missing, invalid or revoked session}
+        '403': {description: An active buyer grant is required}
+  /v1/cart/items/{variantId}:
+    parameters:
+      - {name: variantId, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: setShopperCartQuantity
+      description: Sets absolute quantity in the authenticated buyer's cart. Replay with the same quantity does not duplicate a line.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [quantity]
+              properties:
+                quantity: {type: integer, minimum: 1, maximum: 99}
+      responses:
+        '200':
+          description: Own updated cart
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShopperCart'}
+        '400': {description: Invalid variant or quantity, supplied non-authoritative fields, or unsafe monetary total}
+        '401': {description: Missing, invalid or revoked session}
+        '403': {description: An active buyer grant is required}
+        '404': {description: No buyer-visible variant with this id}
+        '409': {description: Insufficient stock, unsafe subtotal or maximum number of distinct items reached}
+    delete:
+      operationId: removeShopperCartItem
+      description: Removes the selection only for the authenticated buyer; safe to repeat or use for an unavailable product.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Own updated cart
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShopperCart'}
+        '400': {description: Invalid variant id}
+        '401': {description: Missing, invalid or revoked session}
+        '403': {description: An active buyer grant is required}
+  /v1/catalog/products:
+    get:
+      operationId: listCatalogProducts
+      description: List public, published products in approved stores; cursor is valid with the same filters.
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 20}}
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - {name: category, in: query, schema: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,63}$'}}
+        - {name: cursor, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Ordered product page; no cursor means the last page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: '#/components/schemas/CatalogProduct'}
+                  nextCursor: {type: [string, 'null'], format: uuid}
+        '400':
+          description: Invalid filter or pagination input
+  /v1/catalog/products/{productId}:
+    get:
+      operationId: getCatalogProduct
+      parameters:
+        - {name: productId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Published product with publicly available variant attributes
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/CatalogProduct'}
+                  - type: object
+                    required: [variants]
+                    properties:
+                      variants:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, sku, priceSatang, available]
+                          properties:
+                            id: {type: string, format: uuid}
+                            sku: {type: string}
+                            priceSatang: {type: integer, minimum: 0, maximum: 9007199254740991}
+                            available: {type: boolean}
+        '400':
+          description: Invalid product ID
+        '404':
+          description: No publicly visible product with this ID
+  /v1/seller/stores/{storeId}/products:
+    parameters:
+      - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: listSellerCatalogProducts
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: cursor, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Store-scoped product page}
+        '403': {description: No active catalog permission for store}
+    post:
+      operationId: createSellerCatalogDraft
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title, category, variants]
+              properties:
+                title: {type: string, minLength: 1, maxLength: 120}
+                description: {type: string, maxLength: 5000}
+                category: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,63}$'}
+                variants:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [sku, priceSatang, stock]
+                    properties:
+                      sku: {type: string, minLength: 1, maxLength: 64}
+                      priceSatang: {type: integer, minimum: 1, maximum: 9007199254740991}
+                      stock: {type: integer, minimum: 0, maximum: 1000000}
+      responses:
+        '201': {description: Private draft created}
+        '400': {description: Invalid fields, prices, stock, or SKU}
+        '403': {description: No active catalog permission for store}
+        '409': {description: Store is not approved}
+  /v1/seller/stores/{storeId}/products/{productId}:
+    parameters:
+      - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: productId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: getSellerCatalogProduct
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Private product detail and variants}
+        '403': {description: No active catalog permission for store}
+        '404': {description: Product not in this store}
+    patch:
+      operationId: editSellerCatalogDraft
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                title: {type: string, minLength: 1, maxLength: 120}
+                description: {type: string, maxLength: 5000}
+                category: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,63}$'}
+      responses:
+        '200': {description: Edited draft}
+        '403': {description: No active catalog permission for store}
+        '404': {description: Product not in this store}
+        '409': {description: Store not approved or product no longer a draft}
+  /v1/seller/stores/{storeId}/products/{productId}/variants/{variantId}:
+    parameters:
+      - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: productId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: variantId, in: path, required: true, schema: {type: string, format: uuid}}
+    patch:
+      operationId: editSellerCatalogDraftVariant
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [priceSatang, stock]
+              properties:
+                priceSatang: {type: integer, minimum: 1, maximum: 9007199254740991}
+                stock: {type: integer, minimum: 0, maximum: 1000000}
+      responses:
+        '200': {description: Edited draft variant}
+        '403': {description: No active catalog permission for store}
+        '404': {description: Product not in this store}
+        '409': {description: Not an editable draft variant or store}
+  /v1/seller/stores/{storeId}/products/{productId}/submit:
+    parameters:
+      - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: productId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: submitSellerCatalogDraft
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Draft submitted for moderation}
+        '403': {description: No active catalog permission for store}
+        '404': {description: Product not in this store}
+        '409': {description: Unapproved store or incomplete/uneditable draft}
+  /v1/admin/catalog/review:
+    get:
+      operationId: listCompanyPendingCatalogReviews
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: cursor, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Moderation review queue}
+        '403': {description: Active moderator grant and verified MFA required}
+  /v1/admin/catalog/products/{productId}/review:
+    parameters:
+      - {name: productId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: getCompanyPendingCatalogReview
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Pending product detail and variants for company reviewers}
+        '403': {description: Active moderator grant and verified MFA required}
+        '404': {description: No such product awaiting review at an approved store}
+    post:
+      operationId: reviewCompanyCatalogProduct
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action, reason]
+              properties:
+                action: {type: string, enum: [approve, reject]}
+                reason: {type: string, minLength: 8, maxLength: 500}
+      responses:
+        '200': {description: Approved to become public or rejected back to private draft}
+        '403': {description: Active moderator grant and verified MFA required, no own-store review}
+        '404': {description: Product does not exist}
+        '409': {description: Store not approved or product no longer pending review}
+  /v1/buyer/account:
+    get:
+      operationId: buyerAccountGet
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {$ref: '#/components/responses/BuyerAccount'}
+        '401': {description: No active session}
+        '403': {description: Buyer role required}
+  /v1/buyer/account/profile:
+    put:
+      operationId: buyerAccountUpdateProfile
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [displayName, avatarStyle, coverStyle]
+              properties:
+                displayName: {type: string, minLength: 1, maxLength: 80}
+                avatarStyle: {type: string, enum: [initials, leaf, sun, wave]}
+                coverStyle: {type: string, enum: [ink, forest, sand, sky]}
+      responses:
+        '200': {$ref: '#/components/responses/BuyerAccount'}
+        '400': {description: Invalid profile}
+        '401': {description: No active session}
+        '403': {description: Buyer role required}
+  /v1/buyer/account/addresses:
+    post:
+      operationId: buyerAccountAddAddress
+      security: [{bearerAuth: []}]
+      requestBody: {$ref: '#/components/requestBodies/BuyerAddress'}
+      responses:
+        '201': {$ref: '#/components/responses/BuyerAccount'}
+        '400': {description: Invalid address}
+        '401': {description: No active session}
+        '403': {description: Buyer role required}
+        '409': {description: Address book is full}
+  /v1/buyer/account/addresses/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: buyerAccountUpdateAddress
+      security: [{bearerAuth: []}]
+      requestBody: {$ref: '#/components/requestBodies/BuyerAddress'}
+      responses:
+        '200': {$ref: '#/components/responses/BuyerAccount'}
+        '400': {description: Invalid address}
+        '401': {description: No active session}
+        '403': {description: Buyer role required}
+        '404': {description: Address not found in this account}
+    delete:
+      operationId: buyerAccountDeleteAddress
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {$ref: '#/components/responses/BuyerAccount'}
+        '400': {description: Invalid address identifier}
+        '401': {description: No active session}
+        '403': {description: Buyer role required}
+        '404': {description: Address not found in this account}
+  /v1/buyer/account/private-photos/{kind}:
+    description: Staging quarantine only; no public URLs or inline previews. The account comes from the session, not the request.
+    parameters:
+      - {name: kind, in: path, required: true, schema: {type: string, enum: [avatar, cover]}}
+    put:
+      operationId: quarantineBuyerPhoto
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          image/png: {schema: {type: string, format: binary}}
+          image/jpeg: {schema: {type: string, format: binary}}
+          image/webp: {schema: {type: string, format: binary}}
+      responses:
+        '200': {description: Received into private quarantine, not published}
+        '400': {description: Missing or invalid body}
+        '401': {description: No active buyer session}
+        '413': {description: Maximum 1 MiB for avatar and 2 MiB for cover}
+        '415': {description: Unsupported image type or mismatched file header}
+        '429': {description: Photo requests exceeded the staging budget}
+        '503': {description: Private storage or session dependency unavailable}
+    get:
+      operationId: downloadQuarantinedBuyerPhoto
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Owner-only attachment download; never cached
+          content:
+            application/octet-stream: {schema: {type: string, format: binary}}
+        '401': {description: No active buyer session}
+        '404': {description: No quarantined photo of this type}
+        '429': {description: Photo requests exceeded the staging budget}
+        '503': {description: Private storage or session dependency unavailable}
+    delete:
+      operationId: removeQuarantinedBuyerPhoto
+      security: [{bearerAuth: []}]
+      responses:
+        '204': {description: Owner's quarantine slot is empty after removal}
+        '400': {description: Request body is not allowed}
+        '401': {description: No active buyer session}
+        '429': {description: Photo requests exceeded the staging budget}
+        '503': {description: Private storage or session dependency unavailable}
   /v1/auth/register:
     post:
       operationId: authRegister
@@ -42,6 +545,8 @@ paths:
           description: Accepted (same response whether or not the email already exists)
         '400':
           description: Validation failed
+        '429': {$ref: '#/components/responses/AuthRateLimited'}
+        '503': {$ref: '#/components/responses/AuthTemporarilyUnavailable'}
   /v1/auth/login:
     post:
       operationId: authLogin
@@ -57,13 +562,22 @@ paths:
                 password: {type: string}
       responses:
         '200':
-          description: Access and refresh token pair
+          description: Access and refresh tokens, or a challenge when MFA is required
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TokenPair'
+                oneOf:
+                  - {$ref: '#/components/schemas/TokenPair'}
+                  - type: object
+                    required: [mfaRequired, challengeToken, expiresIn]
+                    properties:
+                      mfaRequired: {const: true}
+                      challengeToken: {type: string}
+                      expiresIn: {type: integer, minimum: 1}
         '401':
           description: Invalid credentials (generic, no account enumeration)
+        '429': {$ref: '#/components/responses/AuthRateLimited'}
+        '503': {$ref: '#/components/responses/AuthTemporarilyUnavailable'}
   /v1/auth/refresh:
     post:
       operationId: authRefresh
@@ -85,6 +599,8 @@ paths:
                 $ref: '#/components/schemas/TokenPair'
         '401':
           description: Invalid refresh token; reuse revokes the whole token family
+        '429': {$ref: '#/components/responses/AuthRateLimited'}
+        '503': {$ref: '#/components/responses/AuthTemporarilyUnavailable'}
   /v1/auth/logout:
     post:
       operationId: authLogout
@@ -100,6 +616,8 @@ paths:
       responses:
         '200':
           description: Session revoked (idempotent)
+        '429': {$ref: '#/components/responses/AuthRateLimited'}
+        '503': {$ref: '#/components/responses/AuthTemporarilyUnavailable'}
   /v1/auth/email/verify/request:
     post:
       operationId: requestEmailVerification
@@ -171,6 +689,8 @@ paths:
       responses:
         '202':
           description: Accepted (same response whether or not the account exists)
+        '429': {$ref: '#/components/responses/AuthRateLimited'}
+        '503': {$ref: '#/components/responses/AuthTemporarilyUnavailable'}
   /v1/auth/password/reset:
     post:
       operationId: resetPassword
@@ -188,6 +708,8 @@ paths:
         '200':
           description: Password changed; all existing sessions revoked
         '400': {description: Invalid or expired token, or weak password}
+        '429': {$ref: '#/components/responses/AuthRateLimited'}
+        '503': {$ref: '#/components/responses/AuthTemporarilyUnavailable'}
   /v1/auth/sessions:
     get:
       operationId: listSessions
@@ -327,6 +849,8 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/TokenPair'}
         '401': {description: Invalid MFA challenge or code}
+        '429': {$ref: '#/components/responses/AuthRateLimited'}
+        '503': {$ref: '#/components/responses/AuthTemporarilyUnavailable'}
   /v1/auth/mfa/disable:
     post:
       operationId: disableMfa
@@ -611,12 +1135,193 @@ paths:
                         priceSatang: {type: integer, minimum: 0}
                   nextCursor: {type: [string, 'null']}
 components:
+  requestBodies:
+    BuyerAddress:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [label, recipient, line, district, province, postalCode, isDefault]
+            properties:
+              label: {type: string, minLength: 1, maxLength: 40}
+              recipient: {type: string, minLength: 1, maxLength: 80}
+              line: {type: string, minLength: 1, maxLength: 180}
+              district: {type: string, minLength: 1, maxLength: 80}
+              province: {type: string, minLength: 1, maxLength: 80}
+              postalCode: {type: string, pattern: '^[1-9][0-9]{4}$'}
+              isDefault: {type: boolean}
+  responses:
+    AuthRateLimited:
+      description: Authentication request budget exceeded
+      headers:
+        Retry-After:
+          description: Suggested seconds to wait before retrying
+          schema: {type: integer, minimum: 1, maximum: 60}
+    AuthTemporarilyUnavailable:
+      description: Authentication dependency unavailable; request was not authenticated
+    BuyerAccount:
+      description: Own profile and address book; not cached
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [profile, addresses]
+            properties:
+              profile:
+                type: object
+                required: [email, displayName, emailVerified, avatarStyle, coverStyle]
+                properties:
+                  email: {type: string, format: email}
+                  displayName: {type: string}
+                  emailVerified: {type: boolean}
+                  avatarStyle: {type: string, enum: [initials, leaf, sun, wave]}
+                  coverStyle: {type: string, enum: [ink, forest, sand, sky]}
+              addresses:
+                type: array
+                maxItems: 10
+                items:
+                  type: object
+                  required: [id, label, recipient, line, district, province, postalCode, isDefault]
+                  properties:
+                    id: {type: string, format: uuid}
+                    label: {type: string}
+                    recipient: {type: string}
+                    line: {type: string}
+                    district: {type: string}
+                    province: {type: string}
+                    postalCode: {type: string}
+                    isDefault: {type: boolean}
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    CheckoutDestination:
+      description: Postal routing summary only. Neither street nor recipient is returned.
+      type: object
+      additionalProperties: false
+      required: [kind, postalCode]
+      properties:
+        kind: {enum: [postal, saved]}
+        postalCode: {type: string, pattern: '^[0-9]{5}$'}
+        addressId: {type: string, format: uuid}
+    StagingOrder:
+      type: object
+      required: [orderId, quoteId, status, reservationExpiresAt, currency, subtotalSatang, shippingSatang, beforeRoundingSatang, platformRoundingDiscountSatang, payableSatang, payableBaht, suborders]
+      properties:
+        orderId: {type: string, format: uuid}
+        quoteId: {type: string, format: uuid}
+        status: {enum: [unpaid_staging, cancelled, expired, paid_staging]}
+        destination: {$ref: '#/components/schemas/CheckoutDestination'}
+        reservationExpiresAt: {type: string, format: date-time}
+        currency: {const: THB}
+        subtotalSatang: {type: integer, minimum: 0}
+        shippingSatang: {type: integer, minimum: 0}
+        beforeRoundingSatang: {type: integer, minimum: 0}
+        platformRoundingDiscountSatang: {type: integer, minimum: 0, maximum: 99}
+        payableSatang: {type: integer, minimum: 0}
+        payableBaht: {type: integer, minimum: 0}
+        suborders:
+          type: array
+          items:
+            type: object
+            required: [id, storeId, offer, totalSatang, roundingDiscountSatang]
+            properties:
+              id: {type: string, format: uuid}
+              storeId: {type: string, format: uuid}
+              offer: {$ref: '#/components/schemas/CheckoutOffer'}
+              totalSatang: {type: integer, minimum: 0}
+              roundingDiscountSatang: {type: integer, minimum: 0, maximum: 99}
+    CheckoutSelection:
+      type: object
+      additionalProperties: false
+      required: [storeId, offerId]
+      properties:
+        storeId: {type: string, format: uuid}
+        offerId: {type: string, pattern: '^[a-z0-9][a-z0-9_-]{0,39}$'}
+    CheckoutOffer:
+      type: object
+      required: [offerId, carrierName, serviceName, priceSatang]
+      properties:
+        offerId: {type: string}
+        carrierName: {type: string}
+        serviceName: {type: string}
+        priceSatang: {type: integer, minimum: 0, maximum: 1000000}
+    CheckoutQuote:
+      type: object
+      required: [quoteId, expiresAt, status, currency, subtotalSatang, shipments, destination]
+      properties:
+        quoteId: {type: string, format: uuid}
+        expiresAt: {type: string, format: date-time}
+        status: {enum: [open, selected]}
+        currency: {const: THB}
+        destination: {$ref: '#/components/schemas/CheckoutDestination'}
+        subtotalSatang: {type: integer, minimum: 0, maximum: 9007199254740991}
+        shipments:
+          type: array
+          items:
+            type: object
+            required: [storeId, offers]
+            properties:
+              storeId: {type: string, format: uuid}
+              offers:
+                type: array
+                items: {$ref: '#/components/schemas/CheckoutOffer'}
+        selections:
+          type: array
+          items: {$ref: '#/components/schemas/CheckoutSelection'}
+        shippingSatang: {type: integer, minimum: 0}
+        beforeRoundingSatang: {type: integer, minimum: 0}
+        platformRoundingDiscountSatang: {type: integer, minimum: 0, maximum: 99}
+        payableSatang: {type: integer, minimum: 0}
+        payableBaht: {type: integer, minimum: 0}
+      allOf:
+        - if: {properties: {status: {const: selected}}}
+          then: {required: [selections, shippingSatang, beforeRoundingSatang, platformRoundingDiscountSatang, payableSatang, payableBaht]}
+    ShopperCart:
+      type: object
+      required: [currency, items, subtotalSatang, hasUnavailableItems]
+      properties:
+        currency: {type: string, const: THB}
+        subtotalSatang:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 9007199254740991
+          description: Current total for available items only; null when legacy prices exceed a safe financial total.
+        hasUnavailableItems: {type: boolean}
+        items:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [variantId, productId, quantity, title, sku, storeId, storeName, unitPriceSatang, lineTotalSatang, status]
+            properties:
+              variantId: {type: string, format: uuid}
+              productId: {type: [string, 'null'], format: uuid}
+              storeId: {type: [string, 'null'], format: uuid}
+              title: {type: [string, 'null']}
+              sku: {type: [string, 'null']}
+              storeName: {type: [string, 'null']}
+              quantity: {type: integer, minimum: 1, maximum: 99}
+              unitPriceSatang: {type: [integer, 'null'], minimum: 0, maximum: 9007199254740991}
+              lineTotalSatang: {type: [integer, 'null'], minimum: 0, maximum: 9007199254740991}
+              status: {type: string, enum: [available, stock_changed, not_public, invalid_price]}
+    CatalogProduct:
+      type: object
+      required: [id, title, description, category, imageUrl, storeId, storeName, priceSatang, available]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        description: {type: string}
+        category: {type: [string, 'null']}
+        imageUrl: {type: [string, 'null'], format: uri}
+        storeId: {type: string, format: uuid}
+        storeName: {type: string}
+        priceSatang: {type: integer, minimum: 0, maximum: 9007199254740991}
+        available: {type: boolean}
     ErrorEnvelope:
       type: object
       required: [code, message, requestId, fieldErrors]

@@ -1,0 +1,9 @@
+name = "velnox-catalog-staging"
+main = "./src/worker.mjs"
+compatibility_date = "2026-01-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+CATALOG_ORIGINS = "https://velshop-preview.velnox-staging.workers.dev"
+# Set NEON_READONLY_URL as a Worker secret; never commit the connection string.

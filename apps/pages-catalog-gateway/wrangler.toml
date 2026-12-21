@@ -1,0 +1,12 @@
+name = "velnox-pages-catalog-staging"
+main = "./src/worker.mjs"
+compatibility_date = "2026-12-20"
+workers_dev = true
+preview_urls = false
+
+[vars]
+SHOP_ORIGIN = "https://velnox-shop-staging.pages.dev"
+
+[[services]]
+binding = "CATALOG"
+service = "velnox-catalog-staging"

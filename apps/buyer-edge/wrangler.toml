@@ -1,0 +1,24 @@
+name = "velnox-buyer-edge-proof"
+main = "src/worker.ts"
+compatibility_date = "2026-12-20"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
+
+[vars]
+APP_ENV = "staging"
+BUYER_EDGE_READS = "0"
+BUYER_EDGE_PRIVATE_MEDIA = "0"
+BUYER_EDGE_AUTH = "0"
+BUYER_EDGE_CART_WRITES = "0"
+BUYER_EDGE_PROFILE_WRITES = "0"
+BUYER_EDGE_ADDRESS_WRITES = "0"
+BUYER_SITE_ORIGIN = "https://velnox-shop-staging.pages.dev"
+# Configure EDGE_DATABASE_URL, EDGE_CART_WRITE_DATABASE_URL, EDGE_PROFILE_WRITE_DATABASE_URL, EDGE_ADDRESS_WRITE_DATABASE_URL and JWT_SECRET as secret bindings only after tests.
+# This protected proof is deliberately NOT connected to a public hostname.
+
+# The auth proof requires a private BUYER_AUTH_ISSUER service binding,
+# BUYER_AUTH_RATE_LIMITER and BUYER_AUTH_ISSUER_TOKEN. Not provisioned.
+
+# Media proof has no deployed bucket/binding. Require BUYER_PRIVATE_PHOTOS (private R2),
+# BUYER_PHOTO_RATE_LIMITER, and EDGE_MEDIA_DATABASE_URL before enabling in staging.

@@ -1,0 +1,102 @@
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+def oldAppId = providers.environmentVariable("VELNOX_ANDROID_APPLICATION_ID").orNull
+def storePath = providers.environmentVariable("VELNOX_ANDROID_KEYSTORE_PATH").orNull
+def storePass = providers.environmentVariable("VELNOX_ANDROID_STORE_PASSWORD").orNull
+def signingAlias = providers.environmentVariable("VELNOX_ANDROID_KEY_ALIAS").orNull
+def signingPass = providers.environmentVariable("VELNOX_ANDROID_KEY_PASSWORD").orNull
+def originalDigest = providers.environmentVariable("VELNOX_ANDROID_CERT_SHA256").orNull
+def previousCode = providers.environmentVariable("VELNOX_INSTALLED_ANDROID_VERSION_CODE").orNull
+def keyStoreType = providers.environmentVariable("VELNOX_ANDROID_KEYSTORE_TYPE").getOrElse("PKCS12")
+
+android {
+    namespace = "com.velnox.velnox"
+    compileSdk = flutter.compileSdkVersion
+    ndkVersion = flutter.ndkVersion
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
+
+    kotlinOptions {
+        jvmTarget = JavaVersion.VERSION_1_8
+    }
+
+    defaultConfig {
+        applicationId = oldAppId ?: "com.velnox.velnox"
+        // You can update the following values to match your application needs.
+        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        minSdk = flutter.minSdkVersion
+        targetSdk = flutter.targetSdkVersion
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+    }
+
+
+    signingConfigs {
+        existingRelease {
+            if (storePath && storePass && signingAlias && signingPass) {
+                storeFile = file(storePath)
+                storePassword = storePass
+                keyAlias = signingAlias
+                keyPassword = signingPass
+                storeType = keyStoreType
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+        }
+        release {
+            signingConfig = signingConfigs.existingRelease
+        }
+    }
+
+}
+
+flutter {
+    source = "../.."
+}
+
+// Never issue a "release" with the preview signer or a replacement key.
+def verifyExistingReleaseSigning = tasks.register("verifyExistingReleaseSigning") {
+    doLast {
+        if (!(oldAppId ==~ /[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+/) ||
+            !(originalDigest ==~ /(?i)[0-9a-f]{64}/) ||
+            !(previousCode ==~ /[1-9][0-9]*/) || !storePath || !storePass || !signingAlias || !signingPass) {
+            throw new GradleException("Supply the trusted original Velnox application ID, signer fingerprint, installed versionCode and signing environment.")
+        }
+        if ((flutter.versionCode as long) <= previousCode.toLong()) {
+            throw new GradleException("The release versionCode must exceed the existing installed build.")
+        }
+        try {
+            def store = java.security.KeyStore.getInstance(keyStoreType)
+            file(storePath).withInputStream { store.load(it, storePass.toCharArray()) }
+            if (!store.isKeyEntry(signingAlias) ||
+                !(store.getKey(signingAlias, signingPass.toCharArray()) instanceof java.security.PrivateKey)) {
+                throw new GradleException("Original signing key could not be opened.")
+            }
+            def fingerprint = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(store.getCertificate(signingAlias).getEncoded()).encodeHex().toString()
+            if (!fingerprint.equalsIgnoreCase(originalDigest)) {
+                throw new GradleException("Signing certificate differs from the existing Velnox app.")
+            }
+        } catch (GradleException e) {
+            throw e
+        } catch (Exception ignored) {
+            throw new GradleException("Could not read the Velnox signing material with the supplied settings.")
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(verifyExistingReleaseSigning)
+}

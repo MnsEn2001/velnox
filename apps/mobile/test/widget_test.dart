@@ -20,10 +20,12 @@ class _FakeHealthApi implements HealthApi {
   }
 }
 
-HealthStatus _ok() => const HealthStatus(status: "ok", service: "velnox-api", env: "staging");
+HealthStatus _ok() =>
+    const HealthStatus(status: "ok", service: "velnox-api", env: "staging");
 
 void main() {
-  testWidgets("แสดงโลโก้ Velnox จาก velnox-logo-pack และสถานะปกติจาก API", (tester) async {
+  testWidgets("แสดงโลโก้ Velnox จาก velnox-logo-pack และสถานะปกติจาก API",
+      (tester) async {
     final completer = Completer<HealthStatus>();
     final api = _FakeHealthApi([() => completer.future]);
 

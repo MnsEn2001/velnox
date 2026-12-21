@@ -1,7 +1,7 @@
 import "package:flutter/material.dart";
 
 /// Design tokens ของ Velnox — ใช้สีและไฟล์โลโก้จาก velnox-logo-pack ของเจ้าของเท่านั้น
-/// อ้างอิง: velnox-logo-pack/guidelines/brand-guidelines.md
+/// อ้างอิง: Docs-Main/docs/VELNOX_DESIGN_THEME.md
 abstract final class VelnoxTokens {
   /// Primary dark — Slate 900
   static const Color ink = Color(0xFF0F172A);
@@ -16,6 +16,11 @@ abstract final class VelnoxTokens {
   static const Color emeraldDark = Color(0xFF047857);
 
   /// พื้นหลังสว่าง คู่กับโลโก้ colorway light
+  static const Color background = Color(0xFFF8FAFC);
+  static const Color border = Color(0xFFE2E8F0);
+  static const Color destructive = Color(0xFFDC2626);
+  static const Color warning = Color(0xFFB45309);
+
   static const Color paper = Color(0xFFFFFFFF);
 
   /// โลโก้แนวนอน colorway light จาก velnox-logo-pack
@@ -33,7 +38,9 @@ ThemeData buildVelnoxTheme() {
     seedColor: VelnoxTokens.emeraldDark,
     brightness: Brightness.light,
   ).copyWith(
-    primary: VelnoxTokens.emeraldDark,
+    primary: VelnoxTokens.ink,
+    error: VelnoxTokens.destructive,
+    outlineVariant: VelnoxTokens.border,
     secondary: VelnoxTokens.emerald,
     surface: VelnoxTokens.paper,
     onSurface: VelnoxTokens.ink,
@@ -41,6 +48,8 @@ ThemeData buildVelnoxTheme() {
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    scaffoldBackgroundColor: VelnoxTokens.paper,
+    scaffoldBackgroundColor: VelnoxTokens.background,
+    cardTheme: const CardTheme(
+        color: VelnoxTokens.paper, surfaceTintColor: VelnoxTokens.paper),
   );
 }

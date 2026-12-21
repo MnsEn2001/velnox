@@ -1,0 +1,14 @@
+# Unpaid staging order and reservation
+
+This additive continuation of the checkout-quote patch persists a parent test order and one order per shop with buyer-selected service and exact integer-satang totals. It acquires stock locks in variant order, rejects requests that would overreserve, and preserves a single group per owner/idempotency key and per quote. Stock is held for five minutes, released atomically on cancellation/expiry, and never consumed. The staging API checks for expired reservations every 15 seconds, in bounded batches using PostgreSQL row locks with skip-locked coordination across instances. The seller cannot modify the selected carrier. The customer can cancel or inspect status while new orders are disabled.
+
+Setup: apply migrations 0008/0009 and use a **separate disposable staging database**, never production inventory. Set `APP_ENV=staging` and the quote runbook's sample test rate. Explicitly enable `CHECKOUT_STAGING_ORDERS=1` to accept new staging orders; unset it to stop new orders. Keep staging running for the release worker to drain or cancel any outstanding holds before shutdown. Never set this on a shared commercial inventory database. Production environment cannot enable these routes. If the worker stops, stock expiry is released after staging restarts; an authenticated owner read or cancellation also reconciles its own hold.
+
+- Request `POST /v1/checkout/staging-orders` with `{"quoteId":"…","idempotencyKey":"…"}` after the same buyer persisted a quote selection. Generate one UUID per order attempt and reuse it on a timed-out request; never generate a different retry key for the same quote.
+- `GET /v1/checkout/staging-orders/:orderId` shows `unpaid_staging`, `cancelled`, or `expired`. Other owners see 404.
+- `DELETE /v1/checkout/staging-orders/:orderId` cancels an unpaid reservation; repeats are safe. History is retained, not deleted.
+- Show only **Unpaid staging order**; never claim payment, shipment, coverage or checkout against a real provider. Does not send carriers or Stripe, store a full address, consume stock or clear cart. A production checkout requires the delivery address snapshot, payment ledger, settlement/reconciliation, and real carrier contracts and integrations.
+
+Verification: `pnpm run typecheck`, `pnpm run migrate` twice on a fresh loopback database, `pnpm --filter @velnox/api run test:integration`, `pnpm --filter @velnox/api run build` and `pnpm run openapi:check`. The staging integration suite includes a competing final-unit request, duplicate retry, per-shop totals, role/ownership denial and simultaneous release workers. No provider deploy or actual money is part of testing.
+
+For the actual HTTP smoke after compilation: `VELNOX_QA_DISPOSABLE_DB=1 VELNOX_QA_STAGING_ORDER=1 node --import tsx scripts/catalog-role-http-smoke.mjs`. It runs the quote and unpaid staging order via gateway → Nest → PostgreSQL, validates buyer isolation, and cancels its synthetic hold.

@@ -1,0 +1,16 @@
+name = "velnox-catalog-next-staging"
+main = "src/worker.mjs"
+compatibility_date = "2026-12-20"
+workers_dev = true
+preview_urls = false
+
+[vars]
+APP_ENV = "staging"
+CATALOG_ROLE = "velnox_catalog_next_ro"
+CATALOG_ORIGINS = "https://velnox-shop-next-staging.pages.dev"
+CATALOG_BASE_URL = "https://velnox-catalog-next-staging.ma0979354966-js91934.workers.dev"
+
+[[r2_buckets]]
+binding = "CATALOG_DEMO_ASSETS"
+bucket_name = "velnox-catalog-assets-next-staging"
+# NEON_READONLY_URL is a secret; never define it in this file.

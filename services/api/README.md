@@ -1,6 +1,6 @@
 # services/api
 
-NestJS API ตาม Cloudflare-first architecture (`docs/adr/0002-identity-seller-rbac.md`)
+NestJS API ตาม Cloudflare-first architecture (`Docs-Main/docs/adr/0002-identity-seller-rbac.md`)
 
 ## การทดสอบ
 - Unit test (ไม่ต้องมี PostgreSQL): `pnpm --filter @velnox/api run test`

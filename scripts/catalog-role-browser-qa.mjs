@@ -1,0 +1,132 @@
+// Opt-in from catalog-role-http-smoke. Literally runs live local HTTP requests;
+// no Playwright routes, no mocked HTTP server, no fixed credentials.
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { createServer as httpServer } from "node:http";
+import { createServer as httpsServer } from "node:https";
+import { extname, resolve, sep } from "node:path";
+import { createRequire } from "node:module";
+import { createHandler } from "../services/gateway/src/index.ts";
+
+const require = createRequire(import.meta.url);
+const formats={".js":"application/javascript",".html":"text/html; charset=utf-8",".css":"text/css",".ico":"image/x-icon",".txt":"text/plain; charset=utf-8",".png":"image/png",".svg":"image/svg+xml"};
+async function listen(server,port=0) {
+  server.listen(port,"127.0.0.1");
+  await once(server,"listening");
+  return server.address().port;
+}
+async function site(folder) {
+  const root=resolve(folder);
+  const s=httpServer(async(req,res)=>{
+    try{
+      const pathname=decodeURIComponent(new URL(req.url,"http://127.0.0.1").pathname);
+      const file=resolve(root,"."+pathname+(pathname.endsWith("/")?"index.html":""));
+      if(!file.startsWith(root+sep)) throw Error();
+      const result=await readFile(file);
+      res.writeHead(200,{"content-type":formats[extname(file)]||"application/octet-stream","cache-control":"no-store"});
+      res.end(result);
+    }catch{res.writeHead(404).end();}
+  });
+  return {server:s,origin:"http://127.0.0.1:"+await listen(s)};
+}
+
+export async function runRoleBrowser({ origin,token,seller,moderator,storeId,recoveryCode,assertPublic }) {
+  const port=Number(process.env.VELNOX_QA_HTTPS_PORT || "18449");
+  const sellerDir=process.env.VELNOX_QA_SELLER_OUT || "apps/seller-web/out";
+  const adminDir=process.env.VELNOX_QA_ADMIN_OUT || "apps/admin-web/out";
+  if(!Number.isInteger(port)||port<1024||port>65535)throw Error("invalid QA loopback HTTPS port");
+  const key=await readFile(process.env.VELNOX_QA_HTTPS_KEY);
+  const cert=await readFile(process.env.VELNOX_QA_HTTPS_CERT);
+  const pw=require(process.env.PLAYWRIGHT_MODULE||"playwright");
+  const packaged=process.env.VELNOX_QA_CHROMIUM_MODULE ? require(process.env.VELNOX_QA_CHROMIUM_MODULE) : null;
+  const sites=[];
+  let proxy, browser;
+  try {
+    sites.push(await site(sellerDir));
+    sites.push(await site(adminDir));
+    const [sellerSite,adminSite]=sites;
+    const handler=createHandler({APP_ENV:"development",ORIGIN_URL:origin,GATEWAY_SERVICE_TOKEN:token,ALLOWED_ORIGINS:sites.map(x=>x.origin).join(",")});
+    proxy=httpsServer({key,cert},async(req,res)=>{
+      try {
+        const chunks=[];
+        for await(const chunk of req) chunks.push(chunk);
+        const body=chunks.length ? Buffer.concat(chunks) : undefined;
+        const request=new Request("https://127.0.0.1:"+port+req.url,{method:req.method,headers:req.headers,body});
+        const response=await handler(request);
+        res.writeHead(response.status,Object.fromEntries(response.headers));
+        res.end(Buffer.from(await response.arrayBuffer()));
+      } catch {res.writeHead(500).end();}
+    });
+    await listen(proxy,port);
+    browser=await pw.chromium.launch(packaged?{
+      executablePath:await packaged.executablePath(),
+      args:[...packaged.args.filter(x=>!["--disable-web-security","--allow-running-insecure-content","--disable-site-isolation-trials"].includes(x)),"--no-proxy-server"],
+    }:{headless:true,args:["--no-proxy-server"]});
+    // This test certificate is temporary and loopback-only; public TLS is not tested.
+    const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:390,height:820},locale:"th-TH"});
+    const page=await context.newPage();
+    const originalWidths=[390,768,1440];
+    async function widths(surface) {
+      for (const width of originalWidths) {
+        await page.setViewportSize({width,height:820});
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,surface+" overflow at "+width);
+        assert.equal(await page.locator("main").isVisible(),true,surface+" contents visible at "+width);
+      }
+      await page.setViewportSize({width:390,height:820});
+    }
+    let points=0;
+    try {
+      async function login(c) {
+        await page.getByLabel("อีเมล",{exact:true}).fill(c.email);
+        await page.getByLabel("รหัสผ่าน",{exact:true}).fill(c.password);
+        await page.getByRole("button",{name:"เข้าสู่ระบบ",exact:true}).click();
+      }
+      async function noTokenStorage() {
+        assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);
+      }
+      await page.goto(sellerSite.origin);
+      await login(seller.credentials);
+      await page.getByLabel("เลือกร้านค้า").selectOption(storeId);
+      const title="เบราว์เซอร์ทดสอบ "+randomUUID();
+      await page.getByLabel("ชื่อสินค้า").fill(title);
+      await page.getByLabel("รายละเอียด",{exact:true}).fill("ตรวจสอบผ่านหน้าร้านผู้ขายและ VelCenter จริง");
+      await page.getByLabel("หมวดหมู่").selectOption("home");
+      await page.getByLabel("รหัสสินค้า (SKU)").fill("QA-BROWSER");
+      await page.getByLabel("ราคา (บาท)").fill("243.50");
+      await page.getByLabel("จำนวนคงเหลือ").fill("3");
+      await page.getByRole("button",{name:"บันทึกฉบับร่าง"}).click();
+      await page.getByText("บันทึกฉบับร่างแล้ว ยังไม่แสดงในหน้าร้าน").waitFor();
+      await page.getByRole("button",{name:new RegExp(title)}).click();
+      await widths("Seller");
+      await page.getByRole("button",{name:"ส่งตรวจสอบ"}).click();
+      await page.getByText("ส่งให้ VelCenter ตรวจแล้ว ยังไม่เผยแพร่").waitFor();
+      await noTokenStorage();
+      await assertPublic(title,false);
+      points=1;
+      await page.goto(adminSite.origin);
+      await login(moderator.credentials);
+      await page.getByLabel("รหัสจากแอปยืนยันตัวตน").fill(recoveryCode);
+      await page.getByRole("button",{name:"ยืนยันรหัส"}).click();
+      await page.getByRole("button",{name:new RegExp(title)}).click();
+      await widths("Company");
+      await page.getByLabel("เหตุผลการตรวจ").fill("ทดสอบผู้ตรวจสินค้าผ่านเบราว์เซอร์และ API จริง");
+      await page.getByRole("button",{name:"อนุมัติและเผยแพร่"}).click();
+      await page.getByText("อนุมัติและเผยแพร่สินค้าแล้ว").waitFor();
+      await noTokenStorage();
+      await assertPublic(title,true);
+      points=2;
+      await page.reload();
+      await page.getByRole("heading",{name:"เข้าสู่ระบบ"}).waitFor();
+      console.log("PASS real Seller browser create/submit and Company browser MFA/review/approve on HTTPS, 390/768/1440px, no stored tokens; public API visibility matched");
+    } catch {
+      // Playwright errors can include filled input values. Never print traces or their raw errors.
+      throw new Error("role browser failed after "+points+" role workflows");
+    } finally {await context.close();}
+  } finally {
+    await browser?.close();
+    proxy?.close();
+    sites.forEach(x=>x.server.close());
+  }
+}

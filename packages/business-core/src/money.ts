@@ -123,3 +123,26 @@ export function formatTHB(satang: Satang): string {
   const grouped = String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return `${negative ? "-" : ""}฿${grouped}.${String(fraction).padStart(2, "0")}`;
 }
+
+/** Single final rounding rule for a confirmed THB quote; all inputs and the
+ * adjustment remain exact integer satang internally. A settlement ledger must
+ * account for the adjustment as a platform-funded discount, not reduce carrier pay.
+ */
+export function finalizeWholeBaht(input: {
+  merchandiseSatang: Satang;
+  shippingSatang: Satang;
+  taxSatang: Satang;
+  feeSatang: Satang;
+  discountSatang: Satang;
+}): Readonly<{ beforeRoundingSatang: Satang; platformRoundingDiscountSatang: Satang; payableSatang: Satang; payableBaht: number }> {
+  const subtotal = sumSatang([input.merchandiseSatang, input.shippingSatang, input.taxSatang, input.feeSatang]);
+  const afterDiscount = assertSatang(subtotal - assertSatang(input.discountSatang));
+  const platformRoundingDiscountSatang = afterDiscount % 100;
+  const payableSatang = afterDiscount - platformRoundingDiscountSatang;
+  return Object.freeze({
+    beforeRoundingSatang: afterDiscount,
+    platformRoundingDiscountSatang,
+    payableSatang,
+    payableBaht: payableSatang / 100,
+  });
+}

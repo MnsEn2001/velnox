@@ -25,3 +25,13 @@ local.properties
 *.pfx
 *.pk8
 *.key
+
+# Generated Node build output
+dist/
+out/
+
+# Local QA continuation checkpoint
+.velnox-qa/
+
+# Dedicated event-driven Codex runner state
+.velnox-agent/

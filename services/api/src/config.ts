@@ -9,6 +9,9 @@ export interface AppConfig {
   jwtSecret: string;
   /** key เข้ารหัส secret TOTP; ถ้าไม่ตั้งจะ derive จาก JWT_SECRET (production ต้องตั้ง) */
   mfaEncryptionKey?: string;
+  checkoutStagingShippingOffers?: string;
+  checkoutStagingOrders?: boolean;
+  authIssuerRateLimits?: {password:number;session:number;logout:number};
   accessTokenTtlSeconds: number;
   refreshTokenTtlSeconds: number;
 }
@@ -40,6 +43,21 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   const port = Number(env.PORT ?? 8080);
   if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new ConfigError("PORT is invalid");
 
+  const toggle=env.AUTH_ISSUER_RATE_LIMIT;
+  if(toggle!==undefined&&toggle!=="0"&&toggle!=="1")
+    throw new ConfigError("AUTH_ISSUER_RATE_LIMIT must be 0 or 1");
+  function budget(key:string, fallback:number) {
+    const raw=env[key];
+    if(raw===undefined)return fallback;
+    if(!/^[1-9][0-9]{0,3}$/.test(raw)||Number(raw)>1200)
+      throw new ConfigError(key+" must be an integer from 1 through 1200");
+    return Number(raw);
+  }
+  const authIssuerRateLimits=toggle==="1"?{
+    password:budget("AUTH_ISSUER_PASSWORD_LIMIT",30),
+    session:budget("AUTH_ISSUER_SESSION_LIMIT",120),
+    logout:budget("AUTH_ISSUER_LOGOUT_LIMIT",120),
+  }:undefined;
   return {
     appEnv,
     port,
@@ -47,6 +65,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     gatewayServiceToken,
     jwtSecret,
     mfaEncryptionKey,
+    checkoutStagingShippingOffers: env.CHECKOUT_STAGING_SHIPPING_OFFERS,
+    checkoutStagingOrders: env.CHECKOUT_STAGING_ORDERS === "1",
+    authIssuerRateLimits,
     accessTokenTtlSeconds: 15 * 60,
     refreshTokenTtlSeconds: 30 * 24 * 60 * 60,
   };

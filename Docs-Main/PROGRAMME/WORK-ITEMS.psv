@@ -1,0 +1,77 @@
+id|depends|state|responsible|work|acceptance
+E00.01.01||verified_staging|Platform|แยกข้อมูลและความลับระหว่าง staging กับ production|แค็ตตาล็อก staging อ่านจาก Neon role จำกัดสิทธิ์ และยืนยันว่าอ่าน users หรือเขียนสินค้าไม่ได้
+E00.01.02|E00.01.01|local_verified|Engineering|สร้างซอร์สอ้างอิงและวิธีสร้างเครื่องมือซ้ำ|เช็ก dependency lock, migration ledger, SHA ของ artifact, และสคริปต์ QA
+E00.02.01|E00.01.01|verified_staging|Platform|แยกสาม Cloudflare Pages และ Catalog Worker|URL staging ตอบ HTTPS; มีรายการ deploy แยกแต่ละเว็บและ rollback target
+E00.02.02|E00.02.01|blocked_owner|Platform|เลือกที่รัน API จัดการและซื้อขายบน Cloudflare|ยืนยันแผน/ค่าใช้จ่ายหรือทางเลือก runtime ที่เจ้าของตกลง; ห้ามใส่รหัสบนเว็บสาธารณะก่อนได้ API นี้
+E00.02.03|E00.02.02|todo|Platform|แยก gateway, secrets, DB role และ CORS|Smoke ทดสอบการเข้า API, TLS, audience, origin allowlist และไม่ bypass gateway
+E00.02.04|E00.02.03|todo|Platform|ทำ CI → staging gate → canary → rollback|PR รัน typecheck, API, Flutter, tenant, browser, migration dry-run; ระบบย้อนกลับได้โดยไม่ลบข้อมูล
+E00.02.05|E00.02.01,E02.01.03|local_verified|Platform|พิสูจน์การอ่านบัญชีและตะกร้าบน Workers runtime|Workerd อ่านข้อมูล PostgreSQL ผ่าน role จำกัด ตรวจ owner และ session ที่ถูกเพิกถอน และไม่เปิด public route
+E00.02.06|E00.02.05,E04.01.01|local_verified|Platform|บันทึกตะกร้าบน Workers runtime ด้วยสิทธิ์แยก|PUT/DELETE ของผู้ซื้อเอง ตัดคำขอผิดสิทธิ์ และรักษาขีดจำกัดร่วมกับ Nest โดยไม่จองสต็อก
+E00.02.07|E00.02.05,E02.01.03|local_verified|Platform|บันทึกโปรไฟล์พื้นฐานผู้ซื้อบน Workers runtime|แก้ชื่อ ไอคอน และพื้นหลังอย่างเดียวโดยตรวจ role/session/owner และผลตรงกับ API เดิม
+E00.02.08|E00.02.07,E02.01.03|local_verified|Platform|จัดการที่อยู่จัดส่งของผู้ซื้อบน Workers runtime|เพิ่ม แก้ และลบได้ด้วยสิทธิ์แยก; default เดียว, สูงสุด 10, ไม่ข้ามบัญชี; เปลี่ยนปลายทางทำให้ revision เปลี่ยนแม้รหัสไปรษณีย์เดิม
+E00.02.09|E00.02.08|local_verified|Platform|พิสูจน์เส้นทางยืนยันตัวตนผ่าน Workers โดยไม่เปลี่ยนระบบเดิม|สมัคร ล็อกอิน MFA ต่ออายุและยกเลิกเซสชันผ่าน Workerd; Argon2id ยังรันที่ issuer เดิม; ปิด public route และปฏิเสธเมื่อไม่มี rate limit
+E00.02.10|E00.02.09|local_verified|Platform|จำกัดคำขอที่ server ยืนยันตัวตนข้ามหลาย instance|Nest private สอง instance ใช้โควตา PostgreSQL ร่วมกัน; Worker ส่ง 429 พร้อมเวลารอ; logout แยกงบ; ขัดข้องต้องไม่ข้ามด่าน
+E01.01.01|E00.01.02|verified_staging|Design|กำหนดธีมมินิมอลและ design tokens เว็บ/แอป|พื้นสว่าง ชื่อปุ่มตรงกัน ไม่มีอีโมจิแทนไอคอน และระบุสถานะด้วยข้อความ
+E01.01.02|E01.01.01|local_verified|QA|ตรวจ breakpoints, แป้นพิมพ์, dialog และข้อความยาว|เว็บผ่าน 8 ขนาด, Flutter ผ่าน 6 ขนาดและสเกลข้อความ; ไม่ตัดราคา/ปุ่ม
+E01.01.03|E01.01.02|todo|Design QA|ตรวจ accessibility โดยอิง WCAG 2.2 AA กับเส้นทางหลัก|วัด contrast ทดสอบ screen reader, focus, touch target, ลดการเคลื่อนไหว และแก้ปัญหาที่พบ
+E01.02.01|E01.01.01|todo|Research|ทดลองใช้งานจริงกับผู้ซื้อ ร้านค้า และบริษัท|มีรายงานกดใช้งานจริง วัดความสำเร็จ/เวลาต่อขั้น โดยไม่ใช้คำว่าดีกว่าคู่แข่งก่อนมีหลักฐาน
+E02.01.01|E00.01.02|local_verified|Identity|บัญชี สิทธิ์ตามบทบาท และ MFA ผู้ดูแล|ผ่านทดสอบสมัคร/ล็อกอิน/เพิกถอน/MFA จริงบน PostgreSQL ชั่วคราว
+E02.01.02|E02.01.01,E00.02.03|todo|Identity|ยืนยันอีเมล/โทร กู้บัญชี และ rate limit|ผู้ใช้กู้บัญชีได้โดยไม่เปิดเผยบัญชีหรือผิด tenant และมีหลักฐานทดสอบช่องทางจริง
+E02.01.03|E02.01.01|local_verified|Storefront Identity|หน้าสมัครสมาชิก โปรไฟล์และสมุดที่อยู่ผู้ซื้อ|เบราว์เซอร์สมัครและแก้บัญชีผ่าน PostgreSQL จริง; ผู้ใช้คนอื่นอ่านหรือแก้ไขที่อยู่ไม่ได้
+E02.01.04|E02.01.03,E00.02.03,E00.02.10|blocked_owner|Storefront QA|เปิดหน้าบัญชีผู้ซื้อบนเว็บไซต์ staging|HTTPS API, CORS, rate limit และ signup/login/profile/address ผ่านจาก URL staging โดยไม่ใช้ข้อมูลลูกค้าจริง
+E02.02.01|E02.01.01|local_verified|Merchant|ผู้ขายสร้างร้าน ร่างสินค้า variant และส่งตรวจ|Seller สร้างร่างและส่งตรวจได้ และร้านอื่นแก้ไม่ได้
+E02.02.02|E02.02.01|local_verified|Operations|VelCenter ตรวจคิวและอนุมัติพร้อม audit|MFA ก่อนอนุมัติ สินค้าซ่อนก่อนเผยแพร่ ไม่มีการตรวจสินค้าร้านตนเอง
+E02.02.03|E02.02.02,E00.02.03|todo|QA|เปิดพอร์ทัล Seller และ Company บน staging สาธารณะแบบมี auth|ล็อกอินจาก URL จริงแล้วเดิน workflow Seller → Company → Shop ผ่านครบ
+E02.03.01|E02.02.01|todo|Merchant Operations|ยืนยันร้าน พนักงาน เอกสาร สิทธิ์การเข้าถึง|มีผู้รับผิดชอบการตรวจร้าน สร้าง/ถอนสิทธิ์ และแสดงผลที่ร้านเข้าใจได้
+E03.01.01|E01.01.01,E00.02.01|verified_staging|Storefront|รายการ ค้นหา หมวด รายละเอียด ราคาและสต็อกจาก API|เว็บจริงอ่าน Neon staging, ไม่ fallback ไปสินค้าฝังในหน้า และแสดง empty/error
+E03.01.02|E03.01.01|local_verified|Mobile|Flutter ใช้ API และธีมเดียวกัน|APK staging สร้างได้และ Flutter tests ผ่าน; ทดสอบเครื่องจริงแยกต่างหาก
+E03.02.01|E03.01.01|todo|Search|สร้างดัชนี Postgres สำหรับการค้นหาภาษาไทยและหลายหมวด|ชุดคำค้นไทย/อังกฤษ รวมคำเว้นวรรคผิดและไม่มีผล; ตรวจแผน query กับข้อมูลขนาดทดสอบ
+E03.02.02|E03.02.01|todo|Search|ตัดสินใจใช้ search index แยกเมื่อฐานทำเป้าหมายไม่ได้|วัดคุณภาพผลค้นหา ความสด และค่าใช้จ่ายก่อนเลือก; มี fallback ไม่ต้องหยุดขาย
+E03.02.03|E03.02.02,E02.02.02|todo|Search|ทำ outbox สำหรับ index, replay และ rebuild แบบสลับ alias|หยุด consumer แล้วกลับมาได้ เหตุการณ์ซ้ำไม่เกิดผลซ้ำ และไม่เห็นสินค้าที่ยังไม่อนุมัติ
+E04.01.01|E02.01.01,E03.01.01|local_verified|Checkout|ตะกร้าบัญชีแบบบันทึกลง PostgreSQL|รับเฉพาะ ID รุ่นและจำนวน ตรวจผู้ซื้อและราคาจาก server ไม่จองสต็อกตอนใส่ตะกร้า
+E04.01.02|E04.01.01|local_verified|Storefront|เชื่อมหน้าตะกร้ากับ login/MFA และ API บัญชี|เปิดหน้าบัญชีได้เมื่อกำหนด HTTPS จริงเท่านั้น; ไม่ส่ง token ไป catalog; ไม่มี token ใน persistent client storage
+E04.02.01|E04.01.01|local_verified|Checkout|บันทึกใบเสนอราคาแยกพัสดุตามร้าน|มีราคาแบบ server-only, หมดอายุ, ตรวจเจ้าของ, และจำกัดคำขอ; stage ใช้ข้อมูลทดสอบแบบตั้งค่า
+E04.02.02|E04.02.01|local_verified|Checkout|บันทึกตัวเลือกขนส่งต่อพัสดุและปรับยอดบาทถ้วน|ลูกค้าเลือกเองครบทุกพัสดุ; ห้ามปัดขึ้น; ใบเสนอราคาที่เก่าไม่สร้างยอดใหม่เอง
+E04.02.03|E04.01.02,E04.02.02|local_verified|Storefront|UX เลือกขนส่ง ยอดจริง และการขอราคาใหม่|ไม่เลือกผู้ให้บริการแทนลูกค้า; UI แสดงราคาจาก API, แจ้งราคาเปลี่ยน และมี focus/error ที่เข้าใจได้
+E04.02.04|E02.01.03,E04.02.02|local_verified|Checkout|ใช้ที่อยู่ที่บันทึกไว้เพื่อขอราคาขนส่ง|ใช้เฉพาะที่อยู่ของผู้ซื้อ; แก้หรือลบปลายทางแล้วใช้ quote เดิมไม่ได้; ยังไม่ส่งข้อมูลส่วนตัวไป provider
+E04.03.01|E04.02.02|local_verified|Checkout|สร้างออเดอร์แบบ idempotent และตรวจ SKU พร้อมกัน|กดซ้ำได้รายการเดียว; สต็อกหน่วยสุดท้ายไม่ขายเกิน; รวมยอดออเดอร์หลายร้านได้ก่อนต่อการชำระ
+E04.03.02|E04.03.01|local_verified|Checkout|ทำ release reservation เมื่อหมดเวลา ยกเลิก หรือจ่ายไม่สำเร็จ|ยืนยัน reaper ใน staging สำหรับยอดจองหมดอายุ ไม่ปล่อยสต็อกซ้ำ; ทดสอบวงจรชำระเงินจริงภายหลัง
+E04.03.03|E04.03.02,E00.02.03|todo|QA|ทดสอบตะกร้าถึงออเดอร์ครบเว็บ/Android/iOS|มีผลจาก URL staging และอุปกรณ์จริง พร้อม snapshot ยอดและใบเสนอราคาอ้างอิง
+E05.01.01|E04.02.01|blocked_owner|Shipping|เลือกผู้ให้บริการจริงและขอสิทธิ์ sandbox แบบมี COD ถ้ารองรับ|ยืนยันสัญญา API, ราคา/พื้นที่/ข้อยกเว้น, ความพร้อม test key และเกณฑ์ COD ของแต่ละเจ้า
+E05.01.02|E05.01.01|in_progress|Shipping|ทำ adapter ขอราคา ETA และตรวจปลายทางโดยไม่แชร์เกินจำเป็น|ทดสอบสองบริการ, เจ้าเดียว, ไม่มีบริการ, timeout และราคาเปลี่ยน; ผู้ซื้อเลือกเอง
+E05.02.01|E05.01.02,E04.03.01|todo|Shipping|สร้าง label เลขพัสดุ และ Webhook ติดตาม|ผู้ขายเห็นงานของร้านตนเอง; ส่งเหตุการณ์ซ้ำ/สลับลำดับแล้วสถานะยังถูก
+E05.02.02|E05.02.01|todo|Shipping Finance|COD ต้องตรงกับยอดที่ยืนยันหน้าจอและใบส่ง|ยอดบาทถ้วนหนึ่งเดียวผ่านก่อนส่งงาน; mismatch หยุดส่ง/เก็บเงิน และมี reconciliation
+E05.02.03|E05.02.01|todo|Shipping|จัดการส่งไม่สำเร็จ เปลี่ยนบริการ คืนพัสดุ|ขนส่งเปลี่ยนหลังสั่งต้องขอผู้ซื้อยืนยันหรือคืนเงิน; ไม่เพิ่มยอดเงียบ
+E06.01.01|E04.03.01|in_progress|Payments|ผูก Stripe Sandbox กับ order intent และ idempotency|ชำระทดสอบสำเร็จ/ปฏิเสธ/หมดเวลา; client ไม่กำหนดยอดเงินหรือสถานะ paid
+E06.01.02|E06.01.01|todo|Payments|ตรวจ webhook, dedup และ reconcile ออเดอร์กับผู้ให้บริการ|signature ถูกและ event ผูก order ตรง; duplicate/out-of-order ไม่ตัดหรือบันทึกซ้ำ
+E06.02.01|E06.01.02,E05.02.03|todo|Service Finance|ยกเลิก คืนสินค้า คืนเงินบางรายการและทั้งออเดอร์|วงเงินคืนไม่เกินที่จ่ายจริง, เหตุผลและสถานะเห็นทุกฝ่ายตามสิทธิ์
+E06.02.02|E06.02.01|todo|Finance|สร้าง ledger ค่าธรรมเนียม เงินค้างจ่ายผู้ขาย และกระทบยอดรายวัน|ทุกรายการมีหลักฐาน เช็กผลปัดเศษ/ส่วนลดและยอดเงินของแต่ละฝ่าย
+E06.02.03|E06.02.02|blocked_owner|Finance|อนุมัติรูปแบบ payout, ภาษีและค่าธรรมเนียมก่อนใช้เงินจริง|เจ้าของและผู้เชี่ยวชาญอนุมัติ หลังทดสอบ sandbox และเหตุขัดข้อง
+E07.01.01|E02.02.01|blocked_owner|Media|เปิด Cloudflare R2 staging หลังยืนยันค่าใช้จ่าย|มี bucket private พร้อมสิทธิ์ขั้นต่ำและสภาพแวดล้อมแยก
+E07.01.02|E07.01.01|todo|Media|อัปโหลดรูปด้วย URL อายุสั้นและขั้นกักกัน|ตรวจสิทธิ์ร้าน MIME/ขนาด/เนื้อไฟล์, scan, สร้างภาพย่อและอนุมัติก่อนเผยแพร่
+E07.01.03|E00.02.05|local_verified|Media|พิสูจน์พื้นที่กักกันรูปโปรไฟล์และปกแบบส่วนตัว|อัปโหลด/ดาวน์โหลด/ลบรูปผ่าน R2 binding ในเครื่อง; ไม่ข้ามบัญชี ไม่เผยแพร่ไฟล์ และไม่มี Cloudflare billing
+E07.02.01|E07.01.01|blocked_owner|Media|เปิด Cloudflare Stream staging หลังยอมรับค่าใช้จ่าย|ยืนยัน quota และแผนเก็บ replay; ไม่ให้ token รายงานหรือ ACL กลายเป็น public
+E07.02.02|E07.02.01|todo|Media|อัปโหลดคลิปและตรวจ ready webhook ก่อนเล่น|ทดสอบอัปโหลดจริง, pending/error, moderation, HLS, retry และการลบ
+E07.02.03|E07.02.02|todo|Media|สร้างไลฟ์จริงและจุดควบคุมผู้ดูแล|เปิด–เล่น–หยุดจริง, ingest key เป็นส่วนตัว, token ผู้ชมแยก, ตรวจการหน่วง/reconnect
+E07.02.04|E07.02.03,E06.01.01|todo|Commerce Media|ผูกสินค้าในคลิป/ไลฟ์กับตะกร้าอย่างปลอดภัย|ปิดไลฟ์ไม่ทำ order หาย; คำแนะนำคลิปไม่เลี่ยงตรวจราคา/สต็อก
+E08.01.01|E02.01.02|todo|Privacy|เก็บ consent/opt-out/reset แยกจากธุรกรรม|ปิดแล้วหยุดทำโปรไฟล์ทันที เปิดใหม่ไม่ดึงโปรไฟล์เดิมกลับมา
+E08.01.02|E08.01.01,E03.01.01|todo|Recommendation|เก็บเฉพาะ view/cart/paid ที่จำเป็นและมี TTL|จ่ายเงินจริงยืนยันโดย server เท่านั้น; dedup บัญชี และลบ event ตามอายุ
+E08.01.03|E08.01.02|todo|Recommendation|แนะนำสินค้าแบบอธิบายได้และมี fallback ไม่เฉพาะตัว|ราคา/ความเป็นส่วนตัวถูกต้อง มีลองปิด รีเซ็ต ซ่อน และ A/B KPI ไม่ใช้ยอดคลิกอย่างเดียว
+E08.02.01|E02.02.02|todo|Growth|คูปองและแคมเปญพร้อมกติกาต่อต้านการใช้ซ้ำ|กำหนดผู้มีสิทธิ์ จำนวนครั้งและวันหมดอายุจาก server; จัดสรรส่วนลดและลงบัญชีตรง
+E08.02.02|E07.02.02,E08.02.01|todo|Growth|ระบบโปรโมต/โฆษณาบอกว่าได้รับการสนับสนุน|ทดสอบ draft/review/publish ใน staging ไม่มีค่าโฆษณาหรือการส่งแคมเปญจริงโดยไม่อนุมัติ
+E09.01.01|E03.02.01,E04.01.01|todo|Platform|วางดัชนี ตาราง temp/TTL, connection pool และสถิติ query|วัด p50/p95/p99, CPU, IO, locks และคิว; แยก workload read/write และ budget
+E09.01.02|E09.01.01|todo|Platform|ออกแบบ cache/CDN และ invalidation ตามประเภทข้อมูล|cache เฉพาะรูป/อ่านสาธารณะ; ไม่ cache cart/ยอด/คำสั่งซื้อส่วนบุคคล; stale data มีขอบเขต
+E09.01.03|E09.01.02,E06.01.02|todo|Platform|ทำ outbox/queues/retries, dead-letter และ replay|มี rate limit, backpressure, bounded retries, dedup และไม่สูญรายการชำระ
+E09.02.01|E09.01.03,E07.02.03|todo|SRE|ทำ load test แยกค้นหา ตะกร้า Checkout และไลฟ์|รายงานแนบ workload/ramp/soak, error และ resource; เริ่มเล็กแล้วขยายพร้อมผลจริง
+E09.02.02|E09.02.01|todo|SRE|ทดสอบ latency ปลายทาง Thailand และเครื่องกลางถึงล่าง|วัด Core Web Vitals และ jank, ทดสอบ degraded network, แก้ส่วนที่ไม่ผ่าน gate
+E09.02.03|E09.01.03|todo|SRE|ทำ disaster recovery และ rollback migration|ซ้อม restore เห็น RPO/RTO เทียบเป้าหมาย, webhook replay ไม่เกิด double payment
+E09.02.04|E09.02.01|todo|Platform|เลือกแผนการขยายจากหลักฐานก่อนเพิ่ม shard หรือ replica|มี capacity model, cost ceiling ที่อนุมัติ, แผนเปลี่ยนแปลงทีละขั้น และไม่เสีย consistency
+E10.01.01|E02.01.01,E06.01.02|todo|Security|ทบทวนสิทธิ์ทุก endpoint, secret rotation, tenant isolation, logging|ชุดทดสอบปฏิเสธข้ามร้านและข้อมูลส่วนตัวไม่เข้า log/telemetry
+E10.01.02|E10.01.01,E08.01.02|todo|Privacy|นโยบายข้อมูล สิทธิ์เจ้าของข้อมูล และการเก็บหลักฐานยินยอม|ส่งออก/ลบตามกฎที่อนุมัติ; มี retention และ incident contacts
+E10.02.01|E05.02.03,E06.02.01|todo|Support|เครื่องมือร้องเรียน dispute และปรับคำสั่งซื้อให้มีเหตุผล|ผู้ซื้อเห็นขั้นตอนและผู้รับผิดชอบ, การแก้มี audit และใช้สิทธิ์ขั้นต่ำ
+E11.01.01|E03.01.02|blocked_owner|Release|ตรวจคีย์ Velnox และ app identity เดิม ทั้ง Android/iOS|เทียบ Android fingerprint/application ID, iOS Team/Bundle ID เดิม; ไม่เอาคีย์ Orqen มาใช้
+E11.01.02|E11.01.01,E04.03.03|todo|Release|ทดสอบ Android และ iOS release บนเครื่องจริง|ติดตั้งใหม่/อัปเดตทับโดยข้อมูลไม่หาย, APK signed และ TestFlight รับอุปกรณ์ได้
+E11.02.01|E11.01.02,E10.02.01,E07.02.03,E09.02.02,E09.02.03|todo|QA|ทดสอบครบสามบทบาทพร้อม network/อุปกรณ์/ช่องทางจ่าย|ไม่มี Sev1/Sev2 ค้างและทุก flow ที่ประกาศว่าเปิดต้องตรวจผ่าน
+E12.01.01|E11.02.01,E06.02.03,E10.01.02|blocked_owner|Owner|อนุมัติ production, โดเมน, ค่าใช้จ่าย และเกณฑ์พร้อมขาย|มีรายการอนุมัติครบ, ติดต่อ incident/on-call ได้, backup/rollback พร้อม
+E12.01.02|E12.01.01|todo|Release|เปิด canary แล้วค่อยเพิ่มผู้ซื้อและร้านค้า|จำกัดกลุ่มเริ่มต้นและติดตามยอดชำระ, ล้มเหลวแล้ว rollback ได้
+E12.01.03|E12.01.02|todo|SRE Business|ติดตามความเร็ว ความผิดพลาด และยอดธุรกิจหลังเปิด|ใช้ baseline จริงและผลลูกค้า ไม่อ้างดีกว่าบริษัทอื่นก่อนมีผลวัด

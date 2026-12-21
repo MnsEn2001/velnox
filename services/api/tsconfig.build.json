@@ -5,5 +5,13 @@
     "outDir": "dist",
     "rootDir": "../.."
   },
-  "include": ["src/**/*.ts", "../../packages/business-core/src/**/*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "../../packages/business-core/src/**/*.ts"
+  ],
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/integration-old/**",
+    "src/db-integration/**"
+  ]
 }

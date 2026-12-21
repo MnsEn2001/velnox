@@ -1,0 +1,23 @@
+# Private Velnox candidate in the new Cloudflare account.
+# This configuration is for staging only; do not re-use the existing velnox-api deployment.
+name = "velnox-buyer-edge-next-staging"
+main = "src/worker.ts"
+compatibility_date = "2026-12-20"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
+
+[vars]
+APP_ENV = "staging"
+BUYER_EDGE_READS = "0"
+BUYER_EDGE_AUTH = "0"
+BUYER_EDGE_CART_WRITES = "0"
+BUYER_EDGE_PROFILE_WRITES = "0"
+BUYER_EDGE_ADDRESS_WRITES = "0"
+BUYER_EDGE_PRIVATE_MEDIA = "0"
+# Set the exact new staging Shop origin only after its preview is verified.
+BUYER_SITE_ORIGIN = ""
+
+[[r2_buckets]]
+binding = "BUYER_PRIVATE_PHOTOS"
+bucket_name = "velnox-buyer-photos-staging"

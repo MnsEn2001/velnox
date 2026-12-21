@@ -19,6 +19,8 @@ describe("registered buyer role", () => {
     const userId = await registerUser(ctx, `buyer-${randomUUID()}@example.test`, "Buyer Test");
     const actor = await ctx.rbac.loadActor(userId, false);
     expect(actor.grants).toContainEqual({ role: "buyer" });
-    expect(can(actor, "cart.manage.own")).toBe(true);
+    expect(can(actor, "cart.manage.own", { ownerId: userId })).toBe(true);
+    expect(can(actor, "cart.manage.own", { ownerId: randomUUID() })).toBe(false);
+    expect(can(actor, "cart.manage.own")).toBe(false);
   });
 });

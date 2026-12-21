@@ -40,7 +40,7 @@ export interface MfaChallenge {
 export type LoginResult = TokenPair | MfaChallenge;
 
 export interface Queryable {
-  query<T extends Record<string, unknown> = Record<string, unknown>>(
+  query<T extends object = Record<string, unknown>>(
     text: string,
     params?: unknown[],
   ): Promise<{ rows: T[]; rowCount: number | null }>;

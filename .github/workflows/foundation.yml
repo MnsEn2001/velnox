@@ -1,0 +1,86 @@
+name: Velnox test and build
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      api_origin:
+        description: Approved HTTPS test gateway for the Android artifact
+        required: false
+        type: string
+permissions:
+  contents: read
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: velnox
+          POSTGRES_PASSWORD: disposable_ci_only
+          POSTGRES_DB: velnox_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U velnox -d velnox_ci"
+          --health-interval 5s --health-timeout 3s --health-retries 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4; packageManager in package.json
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck && pnpm run test && pnpm run openapi:check
+      - run: pnpm run migrate && pnpm run migrate && pnpm run test:integration
+        env:
+          DATABASE_URL: postgresql://velnox:disposable_ci_only@127.0.0.1:5432/velnox_ci
+          TEST_DATABASE_URL: postgresql://velnox:disposable_ci_only@127.0.0.1:5432/velnox_ci
+      - run: pnpm run build
+      - run: node --import tsx scripts/api-smoke.mjs
+        env:
+          TEST_DATABASE_URL: postgresql://velnox:disposable_ci_only@127.0.0.1:5432/velnox_ci
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
+        with:
+          flutter-version: '3.27.3'
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze && flutter test
+      - name: Build debug APK for the provided staging gateway
+        if: github.event_name == 'workflow_dispatch' && inputs.api_origin != ''
+        env:
+          API_ORIGIN: ${{ inputs.api_origin }}
+        run: |
+          [[ "$API_ORIGIN" =~ ^https://[A-Za-z0-9.-]+$ ]] || { echo "Expected an HTTPS origin"; exit 1; }
+          flutter build apk --debug --dart-define=VELNOX_API_BASE_URL="$API_ORIGIN"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.event_name == 'workflow_dispatch' && inputs.api_origin != ''
+        with:
+          name: velnox-staging-debug
+          path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+  ios-simulator:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@835556bdbcaad4a6dc140fd68af2662b10a53df4 # v2
+        with:
+          flutter-version: '3.27.3'
+          channel: stable
+      - run: flutter pub get
+      - run: flutter build ios --simulator --debug --no-codesign

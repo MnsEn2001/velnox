@@ -280,8 +280,8 @@ export class AuthAccountService {
     const body = (input ?? {}) as { token?: unknown; newPassword?: unknown };
     const token = this.assertOpaqueToken(body.token, "token");
     const passwordErrors = validatePassword(body.newPassword);
-    if (passwordErrors.length > 0) {
-      throw new VelnoxError("VALIDATION_FAILED", "password does not meet policy", passwordErrors);
+    if (passwordErrors) {
+      throw new VelnoxError("VALIDATION_FAILED", "password does not meet policy", [passwordErrors]);
     }
     const passwordHash = await argon2.hash(body.newPassword as string, { type: argon2.argon2id });
 

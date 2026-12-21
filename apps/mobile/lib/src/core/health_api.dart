@@ -3,9 +3,10 @@ import "dart:convert";
 
 import "package:http/http.dart" as http;
 
-/// ผลลัพธ์จาก GET /v1/health ของ Velnox API
+/// ผลลัพธ์จาก GET /v1/health/ready ของ Velnox API
 class HealthStatus {
-  const HealthStatus({required this.status, required this.service, required this.env});
+  const HealthStatus(
+      {required this.status, required this.service, required this.env});
 
   final String status;
   final String service;
@@ -29,7 +30,10 @@ abstract interface class HealthApi {
 
 /// เรียก API จริงผ่าน HTTP; baseUrl ต้องเป็น URL ของ gateway/API เท่านั้น
 class HttpHealthApi implements HealthApi {
-  HttpHealthApi({required this.baseUrl, http.Client? client, this.timeout = const Duration(seconds: 8)})
+  HttpHealthApi(
+      {required this.baseUrl,
+      http.Client? client,
+      this.timeout = const Duration(seconds: 8)})
       : _client = client ?? http.Client();
 
   final Uri baseUrl;
@@ -38,10 +42,11 @@ class HttpHealthApi implements HealthApi {
 
   @override
   Future<HealthStatus> fetch() async {
-    final uri = baseUrl.resolve("/v1/health");
+    final uri = baseUrl.resolve("/v1/health/ready");
     final http.Response response;
     try {
-      response = await _client.get(uri, headers: const {"accept": "application/json"}).timeout(timeout);
+      response = await _client.get(uri,
+          headers: const {"accept": "application/json"}).timeout(timeout);
     } on TimeoutException {
       throw const HealthApiException("timeout");
     } on Exception {
@@ -62,10 +67,13 @@ class HttpHealthApi implements HealthApi {
     final status = decoded["status"];
     final service = decoded["service"];
     final env = decoded["env"];
-    if (status is! String || service is! String || env is! String) {
+    if (status != "ok" ||
+        service != "velnox-api" ||
+        env is! String ||
+        decoded["db"] != "up") {
       throw const HealthApiException("invalid_payload");
     }
-    return HealthStatus(status: status, service: service, env: env);
+    return HealthStatus(status: "ok", service: "velnox-api", env: env);
   }
 
   void close() => _client.close();
