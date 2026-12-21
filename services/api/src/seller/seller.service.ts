@@ -194,6 +194,31 @@ export class SellerService {
     return { store: toStoreView(row), role: row.member_role };
   }
 
+  async updateStore(actor: Actor, storeIdInput: string, input: unknown): Promise<StoreView> {
+    const storeId = assertUuidOrNotFound(storeIdInput, "store");
+    this.rbac.assertPermission(actor, "store.manage.own", { storeId });
+    const body = (input ?? {}) as { name?: unknown; description?: unknown };
+    const name = this.parseName(body.name);
+    const description = this.parseDescription(body.description);
+    return this.db.transaction(async (client) => {
+      const q = asQueryable(client);
+      const { rows } = await q.query<StoreRow>(
+        `UPDATE stores AS s SET name = $3, description = $4, updated_at = now()
+           WHERE s.id = $1 AND s.owner_id = $2 AND s.status IN ('draft', 'rejected')
+             AND EXISTS (SELECT 1 FROM store_members m WHERE m.store_id = s.id
+                          AND m.user_id = $2 AND m.role = 'seller_owner' AND m.revoked_at IS NULL)
+         RETURNING ${STORE_COLUMNS}`,
+        [storeId, actor.userId, name, description],
+      );
+      if (!rows[0]) throw new VelnoxError("CONFLICT", "store is no longer editable");
+      await writeAudit(q, {
+        actorId: actor.userId, action: "seller.store_details_updated",
+        resourceType: "store", resourceId: storeId, storeId,
+      });
+      return toStoreView(rows[0]);
+    });
+  }
+
   async submitStore(actor: Actor, storeIdInput: string): Promise<StoreView> {
     const storeId = assertUuidOrNotFound(storeIdInput, "store");
     this.rbac.assertPermission(actor, "store.manage.own", { storeId });
@@ -209,11 +234,11 @@ export class SellerService {
       const next = storeState.transition(store.status, "pending");
       const { rows: updated } = await q.query<StoreRow>(
         `UPDATE stores
-            SET status = $2, submitted_at = now(), decision_reason = NULL
+            SET status = $2, submitted_at = now(), decision_reason = NULL, review_version = $3
           WHERE id = $1
           RETURNING id, owner_id, name, description, status, submitted_at, reviewed_at,
                     decision_reason, suspended_at, closed_at`,
-        [storeId, next],
+        [storeId, next, randomUUID()],
       );
       const view = toStoreView(updated[0] as StoreRow);
       await writeAudit(q, {

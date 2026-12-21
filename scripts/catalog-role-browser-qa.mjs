@@ -32,7 +32,7 @@ async function site(folder) {
   return {server:s,origin:"http://127.0.0.1:"+await listen(s)};
 }
 
-export async function runRoleBrowser({ origin,token,seller,moderator,storeId,recoveryCode,assertPublic,inquiry }) {
+export async function runRoleBrowser({ origin,token,seller,moderator,recoveryCode,assertPublic,inquiry }) {
   const port=Number(process.env.VELNOX_QA_HTTPS_PORT || "18449");
   const sellerDir=process.env.VELNOX_QA_SELLER_OUT || "apps/seller-web/out";
   const adminDir=process.env.VELNOX_QA_ADMIN_OUT || "apps/admin-web/out";
@@ -68,28 +68,75 @@ export async function runRoleBrowser({ origin,token,seller,moderator,storeId,rec
     // This test certificate is temporary and loopback-only; public TLS is not tested.
     const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:390,height:820},locale:"th-TH"});
     const page=await context.newPage();
-    const originalWidths=[390,768,1440];
-    async function widths(surface) {
+    const center=await context.newPage();
+    const originalWidths=[320,390,768,1440];
+    async function widths(surface, pageUnderTest=page) {
       for (const width of originalWidths) {
-        await page.setViewportSize({width,height:820});
-        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,surface+" overflow at "+width);
-        assert.equal(await page.locator("main").isVisible(),true,surface+" contents visible at "+width);
+        await pageUnderTest.setViewportSize({width,height:820});
+        assert.equal(await pageUnderTest.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,surface+" overflow at "+width);
+        assert.equal(await pageUnderTest.locator("main").isVisible(),true,surface+" contents visible at "+width);
       }
-      await page.setViewportSize({width:390,height:820});
+      await pageUnderTest.setViewportSize({width:390,height:820});
     }
-    let points=0;
+    let phase="seller store draft";
     try {
-      async function login(c) {
-        await page.getByLabel("อีเมล",{exact:true}).fill(c.email);
-        await page.getByLabel("รหัสผ่าน",{exact:true}).fill(c.password);
-        await page.getByRole("button",{name:"เข้าสู่ระบบ",exact:true}).click();
+      async function login(c, target=page) {
+        await target.getByLabel("อีเมล",{exact:true}).fill(c.email);
+        await target.getByLabel("รหัสผ่าน",{exact:true}).fill(c.password);
+        await target.getByRole("button",{name:"เข้าสู่ระบบ",exact:true}).click();
       }
-      async function noTokenStorage() {
-        assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);
+      async function noTokenStorage(target=page) {
+        assert.deepEqual(await target.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);
       }
       await page.goto(sellerSite.origin);
       await login(seller.credentials);
-      await page.getByLabel("เลือกร้านค้า").selectOption(storeId);
+      const storeName="ร้านทดสอบ "+randomUUID();
+      const storeNameEdited=storeName+" ปรับปรุง";
+      const decision="กรุณาเพิ่มรายละเอียดสินค้าของร้าน";
+      await page.getByLabel("ชื่อร้านค้า",{exact:true}).fill(storeName);
+      await page.getByLabel("คำอธิบายร้านค้า",{exact:true}).fill("ร้านทดสอบสำหรับการตรวจสอบใน staging");
+      await page.getByRole("button",{name:"สร้างฉบับร่างร้านค้า",exact:true}).click();
+      await page.getByText("สร้างฉบับร่างร้านค้าแล้ว",{exact:true}).waitFor();
+      const storeId=await page.getByLabel("เลือกร้านค้า").inputValue();
+      assert.match(storeId,/^[a-f\d-]{36}$/i);
+      assert.equal(await page.getByLabel("ชื่อสินค้า").count(),0);
+      await widths("Seller onboarding");
+      await page.getByRole("button",{name:"ส่งคำขอเปิดร้าน",exact:true}).click();
+      await page.getByText("ส่งคำขอเปิดร้านให้ VelCenter ตรวจสอบแล้ว",{exact:true}).waitFor();
+      assert.equal(await page.getByLabel("ชื่อสินค้า").count(),0);
+      phase="Center MFA and store rejection";
+      await center.goto(adminSite.origin);
+      await login(moderator.credentials,center);
+      await center.getByLabel("รหัสจากแอปยืนยันตัวตน").fill(recoveryCode);
+      await center.getByRole("button",{name:"ยืนยันรหัส"}).click();
+      await center.getByRole("button",{name:"ตรวจสอบร้านค้า",exact:true}).click();
+      await center.getByRole("button",{name:new RegExp(storeName)}).click();
+      await widths("Center store review",center);
+      await center.getByLabel("เหตุผลการตรวจร้านค้า").fill(decision);
+      await center.getByRole("button",{name:"ไม่อนุมัติร้านค้า",exact:true}).click();
+      await center.getByText("ไม่อนุมัติร้านค้าและบันทึกเหตุผลแล้ว",{exact:true}).waitFor();
+      phase="seller correction and resubmission";
+      await page.getByRole("button",{name:"อัปเดตสถานะร้าน",exact:true}).click();
+      await page.getByText(decision,{exact:false}).waitFor();
+      await page.getByRole("button",{name:"แก้ไขข้อมูลร้านค้า",exact:true}).click();
+      await page.getByLabel("ชื่อร้านค้า",{exact:true}).fill(storeNameEdited);
+      await page.getByRole("button",{name:"บันทึกข้อมูลร้านค้า",exact:true}).click();
+      await page.getByText("บันทึกข้อมูลร้านค้าแล้ว",{exact:true}).waitFor();
+      assert.equal(await page.getByLabel("เลือกร้านค้า").inputValue(),storeId);
+      await page.getByRole("button",{name:"ส่งตรวจสอบร้านอีกครั้ง",exact:true}).click();
+      await page.getByText("ส่งคำขอเปิดร้านให้ VelCenter ตรวจสอบแล้ว",{exact:true}).waitFor();
+      phase="Center store approval";
+      await center.getByRole("button",{name:"โหลดคิวร้านค้าใหม่",exact:true}).click();
+      await center.getByRole("button",{name:new RegExp(storeNameEdited)}).click();
+      await center.getByLabel("เหตุผลการตรวจร้านค้า").fill("ตรวจสอบข้อมูลร้านที่แก้ไขแล้ว");
+      await center.getByRole("button",{name:"อนุมัติร้านค้า",exact:true}).click();
+      await center.getByText("อนุมัติร้านค้าแล้ว",{exact:true}).waitFor();
+      await noTokenStorage(center);
+      await page.getByRole("button",{name:"อัปเดตสถานะร้าน",exact:true}).click();
+      await page.getByText("อนุมัติแล้ว",{exact:true}).waitFor();
+      assert.equal(await page.getByLabel("เลือกร้านค้า").inputValue(),storeId);
+      console.log("PASS Seller creates a store, Center with MFA rejects, Seller corrects and resubmits, Center approves");
+      phase="new store product draft";
       const title="เบราว์เซอร์ทดสอบ "+randomUUID();
       await page.getByLabel("ชื่อสินค้า").fill(title);
       await page.getByLabel("รายละเอียด",{exact:true}).fill("ตรวจสอบผ่านหน้าร้านผู้ขายและ VelCenter จริง");
@@ -105,21 +152,18 @@ export async function runRoleBrowser({ origin,token,seller,moderator,storeId,rec
       await page.getByText("ส่งให้ VelCenter ตรวจแล้ว ยังไม่เผยแพร่").waitFor();
       await noTokenStorage();
       await assertPublic(title,false);
-      points=1;
-      await page.goto(adminSite.origin);
-      await login(moderator.credentials);
-      await page.getByLabel("รหัสจากแอปยืนยันตัวตน").fill(recoveryCode);
-      await page.getByRole("button",{name:"ยืนยันรหัส"}).click();
-      await page.getByRole("button",{name:new RegExp(title)}).click();
-      await widths("Company");
-      await page.getByLabel("เหตุผลการตรวจ").fill("ทดสอบผู้ตรวจสินค้าผ่านเบราว์เซอร์และ API จริง");
-      await page.getByRole("button",{name:"อนุมัติและเผยแพร่"}).click();
-      await page.getByText("อนุมัติและเผยแพร่สินค้าแล้ว").waitFor();
-      await noTokenStorage();
+      phase="Center product approval";
+      await center.getByRole("button",{name:"ตรวจสอบสินค้า",exact:true}).click();
+      await center.getByRole("button",{name:new RegExp(title)}).click();
+      await widths("Company",center);
+      await center.getByLabel("เหตุผลการตรวจ").fill("ทดสอบผู้ตรวจสินค้าผ่านเบราว์เซอร์และ API จริง");
+      await center.getByRole("button",{name:"อนุมัติและเผยแพร่"}).click();
+      await center.getByText("อนุมัติและเผยแพร่สินค้าแล้ว").waitFor();
+      await noTokenStorage(center);
       await assertPublic(title,true);
-      points=2;
-      await page.reload();
-      await page.getByRole("heading",{name:"เข้าสู่ระบบ"}).waitFor();
+      await center.reload();
+      await center.getByRole("heading",{name:"เข้าสู่ระบบ"}).waitFor();
+      phase="real seller inquiry";
       if(inquiry){
         const ask="สอบถามสินค้าที่เพิ่งเผยแพร่", reply="ร้านค้ายืนยันว่ามีสินค้า";
         const threadId=await inquiry.start(title,ask);
@@ -139,10 +183,10 @@ export async function runRoleBrowser({ origin,token,seller,moderator,storeId,rec
         await inquiry.assertReply(threadId,reply);
         console.log("PASS VelSeller browser replies to a real private inquiry and VelShop buyer API sees persisted reply");
       }
-      console.log("PASS real Seller browser create/submit and Company browser MFA/review/approve on HTTPS, 390/768/1440px, no stored tokens; public API visibility matched");
+      console.log("PASS real Seller browser create/submit and Company browser MFA/review/approve on HTTPS, 320/390/768/1440px, no stored tokens; public API visibility matched");
     } catch {
       // Playwright errors can include filled input values. Never print traces or their raw errors.
-      throw new Error("role browser failed after "+points+" role workflows");
+      throw new Error("role browser failed at "+phase);
     } finally {await context.close();}
   } finally {
     await browser?.close();

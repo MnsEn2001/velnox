@@ -17,3 +17,8 @@ button.mg-secondary{background:#fff;color:var(--mg-ink);border-color:var(--mg-li
 .mg-error,.mg-notice{padding:10px 14px;border-radius:10px}.mg-error{background:#fef2f2;color:#991b1b}.mg-notice{display:flex;gap:8px;align-items:center;background:#dcfce7;color:#065f46}.mg-loading{color:var(--mg-muted)}
 @media(max-width:690px){.mg-grid{grid-template-columns:minmax(0,1fr)}.mg-shell main{padding:22px 16px 42px}.mg-header>div{padding-inline:16px}.mg-card{padding:16px}}
 @media(max-width:360px){.mg-fields{grid-template-columns:1fr}}
+
+.mg-review-nav{display:flex;flex-wrap:wrap;gap:8px}
+.mg-review-nav button[aria-pressed="true"]{border-color:var(--mg-accent);background:#ecfdf5;color:#065f46}
+.mg-store-description{margin-bottom:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.mg-distribute{flex-wrap:wrap}

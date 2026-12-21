@@ -26,3 +26,5 @@ button.mg-secondary{background:#fff;color:var(--mg-ink);border-color:var(--mg-li
 .seller-messages li{padding:9px 12px;background:#f1f5f9;border-radius:12px;max-width:90%;width:fit-content;overflow-wrap:anywhere}
 .seller-messages li[data-sender=seller]{justify-self:end;background:#ecfdf5}.seller-messages p{white-space:pre-wrap}
 @media(max-width:1023px){.seller-tabs{position:fixed;inset:auto 0 0;z-index:2;justify-content:center;background:#fff;border-top:1px solid var(--mg-line);padding:6px 12px max(8px,env(safe-area-inset-bottom))}.seller-tabs button{flex:1;max-width:160px;flex-direction:column;gap:2px;font-size:12px}.mg-shell:has(.seller-tabs) main{padding-bottom:98px}}
+
+.seller-store-form form{margin-top:12px;max-width:38rem}.seller-store-reason{overflow-wrap:anywhere;white-space:pre-wrap}.mg-distribute{flex-wrap:wrap}

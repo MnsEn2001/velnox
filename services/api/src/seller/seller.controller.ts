@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, UseGuards } from "@nestjs/common";
 import type { Actor } from "@velnox/business-core";
 import { JwtAuthGuard } from "../auth/auth.guard.js";
 import { CurrentActor } from "../auth/current-actor.js";
@@ -10,22 +10,32 @@ export class SellerController {
   constructor(private readonly seller: SellerService) {}
 
   @Post("stores")
+  @Header("Cache-Control", "no-store")
   @HttpCode(201)
   async createStore(@CurrentActor() actor: Actor, @Body() body: unknown) {
     return this.seller.createStore(actor, body);
   }
 
   @Get("stores")
+  @Header("Cache-Control", "no-store")
   async listStores(@CurrentActor() actor: Actor) {
     return this.seller.listOwnStores(actor);
   }
 
   @Get("stores/:storeId")
+  @Header("Cache-Control", "no-store")
   async getStore(@CurrentActor() actor: Actor, @Param("storeId") storeId: string) {
     return this.seller.getStore(actor, storeId);
   }
 
+  @Patch("stores/:storeId")
+  @Header("Cache-Control", "no-store")
+  async updateStore(@CurrentActor() actor: Actor, @Param("storeId") storeId: string, @Body() body: unknown) {
+    return this.seller.updateStore(actor, storeId, body);
+  }
+
   @Post("stores/:storeId/submit")
+  @Header("Cache-Control", "no-store")
   @HttpCode(200)
   async submitStore(@CurrentActor() actor: Actor, @Param("storeId") storeId: string) {
     return this.seller.submitStore(actor, storeId);

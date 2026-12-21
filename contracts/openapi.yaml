@@ -1082,6 +1082,31 @@ paths:
                   store: {$ref: '#/components/schemas/Store'}
                   role: {type: string}
         '404': {description: Store not found}
+    patch:
+      operationId: updateOwnStoreDetails
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 120}
+                description: {type: [string, 'null'], maxLength: 2000}
+      responses:
+        '200':
+          description: Draft or rejected store updated without changing its approval state
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Store'}
+        '400': {description: Invalid name or description}
+        '401': {description: Authentication required}
+        '403': {description: Missing store.manage.own}
+        '409': {description: Store is no longer editable}
   /v1/seller/stores/{storeId}/submit:
     post:
       operationId: submitStore
@@ -1221,6 +1246,37 @@ paths:
                   role: {type: string}
         '400': {description: Invalid, expired, consumed or invalidated invitation}
         '403': {description: Caller email does not match invitation}
+  /v1/admin/stores/review:
+    get:
+      operationId: listPendingStoreReviews
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: cursor, in: query, required: false, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Pending store applications without owner contact or account data
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, description, status, submittedAt, reviewVersion]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                        description: {type: [string, 'null']}
+                        status: {type: string, enum: [pending]}
+                        submittedAt: {type: string, format: date-time}
+                        reviewVersion: {type: string, format: uuid}
+                  nextCursor: {type: [string, 'null'], format: uuid}
+        '400': {description: Invalid cursor}
+        '401': {description: Authentication required}
+        '403': {description: Requires store approval permission and a verified MFA session}
   /v1/admin/stores/{storeId}/approve:
     post:
       operationId: approveStore
@@ -1228,15 +1284,19 @@ paths:
       parameters:
         - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
+        required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/StoreReviewRequest'}
+            schema: {$ref: '#/components/schemas/PendingStoreDecision'}
       responses:
         '200':
           description: Store approved
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Store'}
+        '400': {description: Reason or current review version was not supplied}
+        '403': {description: Different account with superadmin and MFA required}
+        '409': {description: Application has changed; reload the queue}
   /v1/admin/stores/{storeId}/reject:
     post:
       operationId: rejectStore
@@ -1247,9 +1307,12 @@ paths:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/StoreReviewRequest'}
+            schema: {$ref: '#/components/schemas/PendingStoreDecision'}
       responses:
         '200': {description: Store rejected (reason required)}
+        '400': {description: Reason or current review version was not supplied}
+        '403': {description: Different account with superadmin and MFA required}
+        '409': {description: Application has changed; reload the queue}
   /v1/admin/stores/{storeId}/suspend:
     post:
       operationId: suspendStore
@@ -1584,6 +1647,12 @@ components:
         expiresAt: {type: string, format: date-time}
         acceptedAt: {type: [string, 'null'], format: date-time}
         invalidatedAt: {type: [string, 'null'], format: date-time}
+    PendingStoreDecision:
+      type: object
+      required: [reason, reviewVersion]
+      properties:
+        reason: {type: string, minLength: 8, maxLength: 500}
+        reviewVersion: {type: string, format: uuid, description: Exact submission version from the pending store review queue}
     StoreReviewRequest:
       type: object
       properties:

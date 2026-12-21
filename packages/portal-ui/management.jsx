@@ -11,6 +11,8 @@ const paths = {
   storeList: "/v1/seller/stores",
   products: store => "/v1/seller/stores/"+id(store)+"/products",
   queue: "/v1/admin/catalog/review",
+  storeQueue: "/v1/admin/stores/review",
+  decideStore: (store,action) => "/v1/admin/stores/"+id(store)+"/"+action,
   review: product => "/v1/admin/catalog/products/"+id(product)+"/review"
 };
 function id(value) {
@@ -56,6 +58,8 @@ export default function Management({surface,managementOrigin,catalogOrigin}) {
   const origin=verifiedOrigin(managementOrigin,catalogOrigin);
   const [session,setSession]=useState(null), [challenge,setChallenge]=useState(null);
   const [busy,setBusy]=useState(false), [error,setError]=useState(""), [notice,setNotice]=useState("");
+  const [section,setSection]=useState("products");
+  const [pendingStores,setPendingStores]=useState(null), [storeCursor,setStoreCursor]=useState(null), [selectedStore,setSelectedStore]=useState(null);
   const [stores,setStores]=useState([]), [storeId,setStoreId]=useState("");
   const [items,setItems]=useState([]),[nextCursor,setNextCursor]=useState(null), [selected,setSelected]=useState(null);
   async function api(path, options={}) {
@@ -73,6 +77,7 @@ export default function Management({surface,managementOrigin,catalogOrigin}) {
   }
   function clearData() {
     setStores([]); setStoreId(""); setItems([]); setNextCursor(null); setSelected(null);
+    setSection("products");setPendingStores(null);setStoreCursor(null);setSelectedStore(null);
   }
   function usePage(result,append=false) {
     const rows=Array.isArray(result?.items)?result.items:[];
@@ -108,7 +113,7 @@ export default function Management({surface,managementOrigin,catalogOrigin}) {
       if(answer?.mfaRequired===true && typeof answer.challengeToken==="string" && answer.challengeToken) setChallenge(answer.challengeToken);
       else if(isAdmin) {
         if(typeof answer?.refreshToken==="string") await api("/v1/auth/logout",{method:"POST",body:{refreshToken:answer.refreshToken}}).catch(()=>null);
-        setError("VelCenter ต้องใช้บัญชีผู้ตรวจสินค้าที่เปิด MFA ก่อน");
+        setError("VelCenter ต้องใช้บัญชีผู้ตรวจสอบที่เปิด MFA ก่อน");
       } else await acceptTokens(answer);
     });
   }
@@ -174,6 +179,31 @@ export default function Management({surface,managementOrigin,catalogOrigin}) {
       setNotice(action==="approve"?"อนุมัติและเผยแพร่สินค้าแล้ว":"ส่งสินค้ากลับเป็นฉบับร่างแล้ว");
     });
   }
+  async function loadStoreQueue(append=false) {
+    const result=await api(paths.storeQueue+(append&&storeCursor?"?cursor="+encodeURIComponent(storeCursor):""),{access:session.accessToken});
+    const rows=Array.isArray(result?.items)?result.items.filter(row=>row?.status==="pending"&&uuid.test(row.id)&&uuid.test(row.reviewVersion)):[];
+    setPendingStores(previous=>append?[...(previous||[]),...rows.filter(row=>!previous?.some(item=>item.id===row.id))]:rows);
+    setStoreCursor(uuid.test(result?.nextCursor ?? "")?result.nextCursor:null);
+    if(!append)setSelectedStore(null);
+  }
+  function showSection(next) {
+    if(busy||section===next)return;
+    setSection(next);setError("");setNotice("");
+    if(next==="stores")void run(async()=>loadStoreQueue());
+    else {setSelected(null);reload();}
+  }
+  function decideStore(event) {
+    event.preventDefault();
+    if(!selectedStore||busy)return;
+    const form=event.currentTarget, f=new FormData(form), reason=String(f.get("reason")).trim(), action=event.nativeEvent.submitter?.value;
+    if(reason.length<8||reason.length>500||!["approve","reject"].includes(action)){setError("โปรดระบุการตัดสินและเหตุผล 8–500 ตัวอักษร");return;}
+    void run(async()=>{
+      await api(paths.decideStore(selectedStore.id,action),{method:"POST",access:session.accessToken,body:{reason,reviewVersion:selectedStore.reviewVersion}});
+      setPendingStores(previous=>(previous||[]).filter(row=>row.id!==selectedStore.id));
+      setSelectedStore(null);
+      setNotice(action==="approve"?"อนุมัติร้านค้าแล้ว":"ไม่อนุมัติร้านค้าและบันทึกเหตุผลแล้ว");
+    });
+  }
   const brand=isAdmin?"VelCenter":"VelSeller";
   return <div className="mg-shell">
     <header className="mg-header"><div>
@@ -181,7 +211,7 @@ export default function Management({surface,managementOrigin,catalogOrigin}) {
       {session&&<button type="button" className="mg-secondary" onClick={logout} disabled={busy}><Icon kind="logout"/>ออกจากระบบ</button>}
     </div></header>
     <main>
-      <div className="mg-heading"><span>VELNOX WORKPLACE</span><h1>{isAdmin?"ศูนย์ตรวจสอบสินค้า":"จัดการหน้าร้าน"}</h1><p>{isAdmin?"ตรวจรายละเอียดสินค้าและบันทึกเหตุผลก่อนเผยแพร่":"จัดทำฉบับร่างและส่งให้ทีมตรวจสอบก่อนแสดงใน VelShop"}</p></div>
+      <div className="mg-heading"><span>VELNOX WORKPLACE</span><h1>{isAdmin?"ศูนย์ตรวจสอบร้านค้าและสินค้า":"จัดการหน้าร้าน"}</h1><p>{isAdmin?"ตรวจคำขอเปิดร้านและบันทึกเหตุผลก่อนเผยแพร่สินค้า":"จัดทำฉบับร่างและส่งให้ทีมตรวจสอบก่อนแสดงใน VelShop"}</p></div>
       {error&&<div role="alert" className="mg-error">{error}</div>}
       {notice&&<div role="status" className="mg-notice"><Icon kind="check"/>{notice}</div>}
       {!origin?<section className="mg-card mg-unconfigured"><Icon kind="lock"/><h2>ยังไม่เชื่อมต่อระบบจัดการ</h2><p>หน้านี้จะไม่รับข้อมูลเข้าสู่ระบบจนกว่าจะตั้งค่า API สำหรับระบบจัดการผ่าน HTTPS แยกจากหน้าร้าน</p></section>:
@@ -194,7 +224,7 @@ export default function Management({surface,managementOrigin,catalogOrigin}) {
         </form>:<form onSubmit={login}>
           <label>อีเมล<input name="email" type="email" autoComplete="username" required maxLength={254}/></label>
           <label>รหัสผ่าน<input name="password" type="password" autoComplete="current-password" required maxLength={128}/></label>
-          {isAdmin&&<p>สำหรับบัญชีผู้ตรวจสินค้าที่เปิด MFA แล้วเท่านั้น</p>}
+          {isAdmin&&<p>สำหรับบัญชีผู้ตรวจสอบที่เปิด MFA แล้วเท่านั้น</p>}
           <button disabled={busy}>เข้าสู่ระบบ</button>
         </form>}
       </section>:
@@ -206,7 +236,35 @@ export default function Management({surface,managementOrigin,catalogOrigin}) {
         </select></label>
         {!stores.length&&<p>ยังไม่มีร้านค้าในบัญชีนี้</p>}
       </section>}
-      {(isAdmin||storeId)&&<div className="mg-grid">
+      {isAdmin&&<nav className="mg-review-nav" aria-label="ประเภทงานตรวจสอบ">
+        <button type="button" className="mg-secondary" aria-pressed={section==="products"} onClick={()=>showSection("products")} disabled={busy}>ตรวจสอบสินค้า</button>
+        <button type="button" className="mg-secondary" aria-pressed={section==="stores"} onClick={()=>showSection("stores")} disabled={busy}>ตรวจสอบร้านค้า</button>
+      </nav>}
+      {isAdmin&&section==="stores"&&<div className="mg-grid">
+        <section className="mg-card" aria-labelledby="store-review-queue">
+          <div className="mg-section-head mg-distribute"><div><Icon kind="list"/><h2 id="store-review-queue">คิวคำขอเปิดร้าน</h2></div><button type="button" className="mg-secondary" onClick={()=>run(async()=>loadStoreQueue())} disabled={busy}>โหลดคิวร้านค้าใหม่</button></div>
+          {pendingStores?.length===0&&<p>ไม่มีร้านที่รอตรวจสอบ</p>}
+          <ul className="mg-list">{pendingStores?.map(row=><li key={row.id}>
+            <button className="mg-item" type="button" onClick={()=>{setError("");setNotice("");setSelectedStore(row);}} disabled={busy} aria-pressed={selectedStore?.id===row.id}>
+              <strong>{row.name}</strong><span className="mg-badge">รอตรวจสอบ</span>
+            </button>
+          </li>)}</ul>
+          {storeCursor&&<button type="button" className="mg-secondary" disabled={busy} onClick={()=>run(async()=>loadStoreQueue(true))}>ดูร้านเพิ่มเติม</button>}
+        </section>
+        {selectedStore&&<section className="mg-card">
+          <div className="mg-section-head"><Icon kind="shield"/><h2>{selectedStore.name}</h2></div>
+          <p className="mg-store-description">{selectedStore.description||"ร้านค้ายังไม่ได้ระบุรายละเอียด"}</p>
+          <form key={selectedStore.id} onSubmit={decideStore}>
+            <p>ผู้ขายจะเห็นเหตุผลหากคำขอไม่ผ่านการอนุมัติ กรุณาไม่ใส่ข้อมูลส่วนบุคคล</p>
+            <label>เหตุผลการตรวจร้านค้า<textarea name="reason" rows={3} required minLength={8} maxLength={500}/></label>
+            <div className="mg-actions">
+              <button type="submit" value="approve" disabled={busy}>อนุมัติร้านค้า</button>
+              <button type="submit" value="reject" className="mg-secondary" disabled={busy}>ไม่อนุมัติร้านค้า</button>
+            </div>
+          </form>
+        </section>}
+      </div>}
+      {((isAdmin&&section==="products")||(!isAdmin&&storeId))&&<div className="mg-grid">
         <section className="mg-card">
           <div className="mg-section-head mg-distribute"><div><Icon kind="list"/><h2>{isAdmin?"คิวรอตรวจสอบ":"รายการสินค้า"}</h2></div><button type="button" className="mg-secondary" onClick={()=>reload()} disabled={busy}>โหลดใหม่</button></div>
           {!items.length&&<p>{isAdmin?"ไม่พบสินค้าที่รอตรวจสอบ":"ยังไม่มีรายการสินค้า"}</p>}

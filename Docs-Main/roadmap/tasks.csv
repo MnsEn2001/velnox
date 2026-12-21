@@ -39,7 +39,7 @@ M-affiliate,Module,"สมัคร, campaign, product selection, attribution, c
 M-live,Module,"schedule, ingest, playback, product pin, realtime chat, moderation, replay, terminate",Relevant phase design,stream key ไม่เปิดเผย; moderator หยุดไลฟ์ได้; ซื้อผ่าน checkout เดิม,planned
 M-chat,Module,"conversation, membership, attachments scan, unread, push preferences, abuse report",Relevant phase design,ผู้ไม่ใช่สมาชิกอ่านข้อความไม่ได้; push ไม่เปิดเผยข้อมูลอ่อนไหว,planned
 M-marketing,Module,"coupon budget, eligibility, campaign schedule, flash sale, ads labeling, analytics",Relevant phase design,ใช้คูปองพร้อมกันไม่เกิน budget; ราคาโฆษณาไม่หลอกลวง,planned
-M-admin,Module,"RBAC, moderation queue, seller approval, fraud flags, audit, support tickets, feature flags",Relevant phase design,ทุก action มีเหตุผลและ audit; finance role ไม่ได้สิทธิ์ superadmin,planned
+M-admin,Module,"RBAC, moderation queue, seller approval, fraud flags, audit, support tickets, feature flags",Relevant phase design,ทุก action มีเหตุผลและ audit; finance role ไม่ได้สิทธิ์ superadmin,in_progress
 M-ai,Module,"search assistant, product draft, support retrieval, moderation triage, recommendation ranking, opt-out",Relevant phase design,AI ไม่อนุมัติ payout หรือ refund เอง; redact PII; fallback เมื่อ provider ล่ม,planned
 CF-01,Cloudflare,Provision isolated Cloudflare environments,V00-01,Resource inventory and access review,planned
 CF-02,Cloudflare,Runtime compatibility POC,CF-01,"SSR, NestJS origin, Neon, DO, queues smoke evidence",planned

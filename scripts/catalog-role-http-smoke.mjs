@@ -135,6 +135,21 @@ try {
   }
   const ownStore=await json("POST",storeBase,201,{...sellerAuth,body:{name:"QA VelSeller"}});
   const otherStore=await json("POST",storeBase,201,{...otherAuth,body:{name:"QA Other Shop"}});
+  const application=await json("POST",storeBase,201,{...sellerAuth,body:{name:"QA Store Edit"}});
+  const applicationPath=storeBase+"/"+application.id;
+  const changes={name:"QA Store Edited",description:"Updated under the same owner"};
+  await hit("PATCH",applicationPath,401,{body:changes});
+  await hit("PATCH",applicationPath,403,{...otherAuth,body:changes});
+  await hit("PATCH",applicationPath,400,{...sellerAuth,body:{name:"  "}});
+  const edited=await json("PATCH",applicationPath,200,{...sellerAuth,body:changes});
+  assert.equal(edited.name,changes.name);
+  assert.equal(edited.status,"draft");
+  assert.equal((await json("POST",applicationPath+"/submit",200,sellerAuth)).status,"pending");
+  await hit("PATCH",applicationPath,409,{...sellerAuth,body:{name:"Do not change after submission"}});
+  const storeReview="/v1/admin/stores/review";
+  await hit("GET",storeReview,401);
+  await hit("GET",storeReview,403,sellerAuth);
+  passed("store drafts editable by the owner only; pending applications locked to prevent edits during review");
   // Explicit fixtures: the seller/admin catalog flow begins with pre-approved stores and a granted moderator.
   // Auth, session propagation, MFA enrollment/activation/verification and all product states use real HTTP.
   await db.query("UPDATE stores SET status='approved' WHERE id=ANY($1::uuid[])", [[ownStore.id,otherStore.id]]);
@@ -298,9 +313,11 @@ try {
   await hit("GET",sellerCatalog,401,sellerAuth);
   passed("approved catalog visible to guest and buyer; audit/outbox committed once; revoked sessions blocked");
   if (process.env.VELNOX_QA_BROWSER === "1") {
+    // Use the same enrolled moderator, but explicitly grant the separate store-approval role for this journey.
+    await db.query("INSERT INTO user_roles(user_id,role) VALUES ($1,'superadmin')",[moderator.id]);
     const { runRoleBrowser } = await import("./catalog-role-browser-qa.mjs");
     await runRoleBrowser({
-      origin, token, seller, moderator, storeId:ownStore.id, recoveryCode:enrollment.recoveryCodes[1],
+      origin, token, seller, moderator, recoveryCode:enrollment.recoveryCodes[1],
       inquiry:roleInquiryQA?{
         start:async(title,text)=>{
           const {items}=await json("GET",catalog+"?q="+encodeURIComponent(title),200);

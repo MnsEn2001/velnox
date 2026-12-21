@@ -7,8 +7,10 @@ const money = new Intl.NumberFormat("th-TH", {style:"currency",currency:"THB"});
 const uuid = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const categories = {fashion:"แฟชั่น",tech:"เทคโนโลยี",home:"บ้านและไลฟ์สไตล์",beauty:"บิวตี้"};
 const statuses = {draft:"ฉบับร่าง",review:"รอตรวจสอบ",published:"เผยแพร่แล้ว",suspended:"ระงับ"};
+const storeStatuses = {draft:"ฉบับร่าง",pending:"รอตรวจสอบ",approved:"อนุมัติแล้ว",rejected:"ไม่อนุมัติ",suspended:"ระงับ",closed:"ปิดร้าน"};
 const paths = {
   storeList: "/v1/seller/stores",
+  store: store => "/v1/seller/stores/"+id(store),
   products: store => "/v1/seller/stores/"+id(store)+"/products",
 };
 function id(value) {
@@ -59,8 +61,8 @@ export default function SellerWorkspace({enabled,inquiriesEnabled,managementOrig
   function navigate(next) {
     if(lock.current)return;
     setView(next);setThread(null);setError("");setNotice("");
-    if(next==="inquiries"&&session&&storeId) reloadInbox();
-    if(next==="shop"&&session&&storeId) reload();
+    if(next==="inquiries"&&session&&storeId&&activeStore?.canSell) reloadInbox();
+    if(next==="shop"&&session&&storeId) refreshStores();
   }
   function reloadInbox() {
     setInbox(null);setThread(null);
@@ -85,6 +87,8 @@ export default function SellerWorkspace({enabled,inquiriesEnabled,managementOrig
   const [busy,setBusy]=useState(false), [error,setError]=useState(""), [notice,setNotice]=useState("");
   const [stores,setStores]=useState([]), [storeId,setStoreId]=useState("");
   const [items,setItems]=useState([]),[nextCursor,setNextCursor]=useState(null), [selected,setSelected]=useState(null);
+  const [storeRole,setStoreRole]=useState(null),[editingStore,setEditingStore]=useState(false);
+  const activeStore=stores.find(store=>store.id===storeId);
   async function api(path, options={}) {
     if(!origin) throw new Error("management unavailable");
     const {method="GET",body,access}=options;
@@ -99,7 +103,7 @@ export default function SellerWorkspace({enabled,inquiriesEnabled,managementOrig
     return response.json();
   }
   function clearData() {
-    setStores([]); setStoreId(""); setItems([]); setNextCursor(null); setSelected(null); setInbox(null); setThread(null); setView("shop");
+    setStores([]); setStoreId(""); setStoreRole(null); setEditingStore(false); setItems([]); setNextCursor(null); setSelected(null); setInbox(null); setThread(null); setView("shop");
   }
   function usePage(result,append=false) {
     const rows=Array.isArray(result?.items)?result.items:[];
@@ -148,12 +152,54 @@ export default function SellerWorkspace({enabled,inquiriesEnabled,managementOrig
       if(refreshToken) await api("/v1/auth/logout",{method:"POST",body:{refreshToken}});
     },false);
   }
+  function rememberStore(store) {
+    setStores(rows=>rows.some(row=>row.id===store.id) ? rows.map(row=>row.id===store.id?store:row) : [store,...rows]);
+  }
+  async function loadStore(next, pendingView=view) {
+    const result=await api(paths.store(next),{access:session.accessToken});
+    rememberStore(result.store);setStoreRole(result.role);
+    if(pendingView==="inquiries"&&inquiriesEnabled&&result.store.canSell)
+      setInbox((await api(paths.store(next)+"/inquiries",{access:session.accessToken})).items);
+    if(pendingView==="shop"&&result.store.canSell)
+      usePage(await api(paths.products(next),{access:session.accessToken}));
+  }
   function activateStore(next) {
-    if (next===storeId) return;
-    clearProducts();setInbox(null);setThread(null);setStoreId(next);
-    if (next) void run(async()=>{
-      if(view==="inquiries")setInbox((await api("/v1/seller/stores/"+id(next)+"/inquiries",{access:session.accessToken})).items);
-      else usePage(await api(paths.products(next),{access:session.accessToken}));
+    if (next===storeId || lock.current) return;
+    clearProducts();setInbox(null);setThread(null);setStoreRole(null);setEditingStore(false);setStoreId(next);
+    if(next) void run(()=>loadStore(next));
+  }
+  function refreshStores() {
+    void run(async()=>{
+      const result=await api(paths.storeList,{access:session.accessToken});
+      const rows=Array.isArray(result?.items)?result.items:[];
+      setStores(rows);
+      if(!storeId||!rows.some(row=>row.id===storeId)){
+        setStoreId("");setStoreRole(null);clearProducts();return;
+      }
+      setEditingStore(false);
+      clearProducts();
+      await loadStore(storeId,"shop");
+    });
+  }
+  function saveStore(event, editing=false) {
+    event.preventDefault();
+    const form=event.currentTarget,values=new FormData(form);
+    const name=String(values.get("name")).trim(),description=String(values.get("description")).trim();
+    if(!name){setError("กรุณากรอกชื่อร้านค้า");return;}
+    void run(async()=>{
+      const changed=await api(editing?paths.store(storeId):paths.storeList,{
+        method:editing?"PATCH":"POST",access:session.accessToken,body:{name,description},
+      });
+      rememberStore(changed);setStoreId(changed.id);setStoreRole("seller_owner");
+      setEditingStore(false);clearProducts();form.reset();
+      setNotice(editing?"บันทึกข้อมูลร้านค้าแล้ว":"สร้างฉบับร่างร้านค้าแล้ว");
+    });
+  }
+  function submitStore(){
+    if(storeRole!=="seller_owner"||!["draft","rejected"].includes(activeStore?.status))return;
+    void run(async()=>{
+      const changed=await api(paths.store(storeId)+"/submit",{method:"POST",access:session.accessToken});
+      rememberStore(changed);setEditingStore(false);setNotice("ส่งคำขอเปิดร้านให้ VelCenter ตรวจสอบแล้ว");
     });
   }
   function clearProducts(){setItems([]);setNextCursor(null);setSelected(null);}
@@ -214,13 +260,36 @@ export default function SellerWorkspace({enabled,inquiriesEnabled,managementOrig
       <>
       <nav className="seller-tabs" aria-label="เมนูผู้ขาย">{tabs.map(([key,label,icon])=><button key={key} type="button" aria-current={view===key?"page":undefined} onClick={()=>navigate(key)} disabled={busy}><Icon kind={icon}/>{label}</button>)}</nav>
       {view==="account"?<section className="mg-card"><h2>บัญชีร้านค้า</h2><p>ร้านค้าที่บัญชีนี้มีสิทธิ์จัดการจะแสดงในตัวเลือกร้านค้า ไม่เก็บเซสชันในเบราว์เซอร์หลังรีเฟรชหน้า</p><button type="button" onClick={logout} disabled={busy}>ออกจากระบบ</button></section>:<section className="mg-card">
-        <div className="mg-section-head"><Icon kind="box"/><h2>ร้านค้าของคุณ</h2></div>
+        <div className="mg-section-head mg-distribute"><div><Icon kind="box"/><h2>ร้านค้าของคุณ</h2></div>{view==="shop"&&<button type="button" className="mg-secondary" onClick={refreshStores} disabled={busy}>อัปเดตสถานะร้าน</button>}</div>
         <label>เลือกร้านค้า<select value={storeId} onChange={event=>activateStore(event.target.value)} disabled={busy}>
-          <option value="">เลือกร้านค้า</option>{stores.filter(store=>uuid.test(store.id)).map(store=><option key={store.id} value={store.id}>{store.name}{store.status!=="approved"?" (ยังไม่อนุมัติ)":""}</option>)}
+          <option value="">เลือกร้านค้า</option>{stores.filter(store=>uuid.test(store.id)).map(store=><option key={store.id} value={store.id}>{store.name} · {storeStatuses[store.status]||"ไม่ทราบสถานะ"}</option>)}
         </select></label>
         {!stores.length&&<p>ยังไม่มีร้านค้าในบัญชีนี้</p>}
       </section>}
-      {storeId&&view==="inquiries"&&inquiriesEnabled&&<div className="mg-grid">
+      {view==="shop"&&!storeId&&<section className="mg-card seller-store-form">
+        <div className="mg-section-head"><Icon kind="plus"/><h2>เปิดร้านค้าใหม่</h2></div>
+        <p>บันทึกข้อมูลเป็นฉบับร่างก่อน แล้วส่งให้ทีม Velnox ตรวจสอบ</p>
+        <form onSubmit={saveStore}>
+          <label>ชื่อร้านค้า<input name="name" required maxLength={120}/></label>
+          <label>คำอธิบายร้านค้า<textarea name="description" rows={3} maxLength={2000}/></label>
+          <button disabled={busy}>สร้างฉบับร่างร้านค้า</button>
+        </form>
+      </section>}
+      {view==="shop"&&activeStore&&<section className="mg-card seller-store-form">
+        <div className="mg-section-head"><Icon kind="shield"/><h2>สถานะร้านค้า</h2><span className="mg-badge">{storeStatuses[activeStore.status]||"ไม่ทราบสถานะ"}</span></div>
+        {activeStore.status==="pending"&&<p>ทีม Velnox กำลังตรวจคำขอ ร้านจะลงสินค้าได้หลังจากอนุมัติ</p>}
+        {activeStore.status==="rejected"&&activeStore.decisionReason&&<p className="seller-store-reason">เหตุผลที่ไม่อนุมัติ: {activeStore.decisionReason}</p>}
+        {storeRole==="seller_owner"&&["draft","rejected"].includes(activeStore.status)&&
+          (editingStore?<form onSubmit={event=>saveStore(event,true)} key={storeId}>
+            <label>ชื่อร้านค้า<input name="name" required maxLength={120} defaultValue={activeStore.name}/></label>
+            <label>คำอธิบายร้านค้า<textarea name="description" rows={3} maxLength={2000} defaultValue={activeStore.description??""}/></label>
+            <div className="mg-actions"><button disabled={busy}>บันทึกข้อมูลร้านค้า</button><button className="mg-secondary" type="button" onClick={()=>setEditingStore(false)} disabled={busy}>ยกเลิก</button></div>
+          </form>:<div className="mg-actions">
+            <button type="button" onClick={submitStore} disabled={busy}>{activeStore.status==="rejected"?"ส่งตรวจสอบร้านอีกครั้ง":"ส่งคำขอเปิดร้าน"}</button>
+            <button type="button" className="mg-secondary" onClick={()=>setEditingStore(true)} disabled={busy}>แก้ไขข้อมูลร้านค้า</button>
+          </div>)}
+      </section>}
+      {activeStore?.canSell&&view==="inquiries"&&inquiriesEnabled&&<div className="mg-grid">
         <section className="mg-card">
           <div className="mg-section-head mg-distribute"><div><Icon kind="chat"/><h2>กล่องข้อความ</h2></div><button type="button" className="mg-secondary" disabled={busy} onClick={reloadInbox}>โหลดข้อความใหม่</button></div>
           {inbox?.length===0&&<p>ยังไม่มีคำถามเกี่ยวกับสินค้าของร้านนี้</p>}
@@ -231,7 +300,7 @@ export default function SellerWorkspace({enabled,inquiriesEnabled,managementOrig
           <form onSubmit={reply} key={thread.thread.id}><label>ข้อความตอบกลับ<textarea name="text" rows={3} required maxLength={1000}/></label><button disabled={busy}>ส่งข้อความ</button></form>
         </section>}
       </div>}
-      {view==="shop"&&storeId&&<div className="mg-grid">
+      {view==="shop"&&activeStore?.canSell&&<div className="mg-grid">
         <section className="mg-card">
           <div className="mg-section-head mg-distribute"><div><Icon kind="list"/><h2>รายการสินค้า</h2></div><button type="button" className="mg-secondary" onClick={()=>reload()} disabled={busy}>โหลดใหม่</button></div>
           {!items.length&&<p>ยังไม่มีรายการสินค้า</p>}
