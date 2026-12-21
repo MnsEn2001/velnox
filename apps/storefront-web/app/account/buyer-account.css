@@ -34,3 +34,8 @@
 .buyer-shell .buyer-alert,.buyer-shell .buyer-ok{border:1px solid;padding:.7rem .9rem;border-radius:8px}
 .buyer-alert{background:#fdf0ef;color:#812d2d}.buyer-ok{background:#e6f5ef;color:#16443a}
 @media(max-width:680px){.buyer-columns{grid-template-columns:minmax(0,1fr)}.buyer-cover button{margin-left:0}}
+.buyer-photos{grid-column:1 / -1}
+.buyer-photo{min-width:0;border-top:1px solid #dce5df;margin-top:1rem;padding-top:.8rem}
+.buyer-photo h3{margin:.2rem 0 .65rem}
+.buyer-photo input[type="file"]{max-width:100%;min-width:0}
+.buyer-photo-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.5rem}

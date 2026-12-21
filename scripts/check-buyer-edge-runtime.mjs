@@ -552,6 +552,19 @@ try {
     await c.query("SET LOCAL ROLE velnox_issuer_rate_qa");
     assert.equal((await c.query("SELECT auth_private.take_issuer_slot('password',10) AS retry")).rows[0].retry,0);
   });
+  if(process.env.VELNOX_QA_BROWSER_PHOTOS==="1"){
+    step="browser account photo quarantine with real local dependencies";
+    await db.query("UPDATE auth_private.issuer_budget SET window_started_at=clock_timestamp()-interval '61 seconds'");
+    const users=[];
+    for(let i=0;i<2;i++){
+      const account={email:"qa-photo-"+randomUUID()+"@example.invalid",password:"DisposableQA!"+randomUUID()};
+      const registered=await authSend(register,{...account,displayName:"Photo QA "+i,consents:{termsVersion:"qa",privacyVersion:"qa"}},"192.0.2."+String(100+i));
+      assert.equal(registered.status,202);
+      users.push(account);
+    }
+    const {testPrivatePhotosInBrowser}=await import("./private-photos-browser-qa.mjs");
+    await testPrivatePhotosInBrowser({worker:miniflare,webOrigin:origin,workerOrigin:api,users,png:photoPng});
+  }
   console.log("PASS shared issuer quota across two loopback Nest replicas; 429/Retry-After, logout reserved budget and fail-closed DB contention");
   console.log("PASS Workerd auth bridge -> compiled Nest issuer -> local PostgreSQL: signup, login, exact Argon2id settings, no-cache/CORS, rate rejection, refresh, logout and MFA");
   console.log("PASS address create/edit/remove, default recovery, ownership, revision and mixed Nest/Worker 10-address cap");

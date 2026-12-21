@@ -4,6 +4,7 @@ import {useEffect,useMemo,useRef,useState} from "react";
 import {commerceOrigin,makeCheckoutClient} from "../checkout/client.mjs";
 import {useBuyerSession} from "../buyer-session.jsx";
 import "./buyer-account.css";
+import PrivatePhotos from "./private-photos.jsx";
 
 const STAGING_NOTICE_VERSION="staging-2026-12-21";
 const avatars={initials:"อักษรแรก",leaf:"ใบไม้",sun:"ดวงอาทิตย์",wave:"คลื่น"};
@@ -17,7 +18,7 @@ function avatar(profile) {
     Array.from(profile.displayName||profile.email||"V")[0];
 }
 
-export default function BuyerAccount({origin,catalog,enabled}) {
+export default function BuyerAccount({origin,catalog,enabled,privatePhotosEnabled}) {
   const configured=enabled&&commerceOrigin(origin,catalog);
   const api=useMemo(()=>makeCheckoutClient(origin,catalog),[origin,catalog]);
   const {session,setSession}=useBuyerSession();
@@ -100,6 +101,8 @@ export default function BuyerAccount({origin,catalog,enabled}) {
               <button disabled={working}>บันทึกโปรไฟล์</button>
             </form>
           </section>
+          {privatePhotosEnabled&&<PrivatePhotos key={session.accessToken} origin={origin} catalog={catalog}
+            token={session.accessToken} working={working} action={action}/>}
           <section className="buyer-box" aria-label="สมุดที่อยู่"><h2>สมุดที่อยู่</h2><p>เก็บได้ไม่เกิน 10 ที่อยู่สำหรับบัญชีนี้</p>
             {addresses.length===0&&<p>ยังไม่มีที่อยู่</p>}
             {addresses.map(x=><article className="buyer-address" key={x.id}>

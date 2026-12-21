@@ -30,4 +30,9 @@ JS
 dsn="postgresql://velnox_qa@127.0.0.1:$port/velnox_buyer_edge_staging"
 DATABASE_URL="$dsn" pnpm run migrate
 pnpm --filter @velnox/api build
+if [[ "${VELNOX_QA_BROWSER_PHOTOS:-0}" == 1 ]]; then
+  NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_VELNOX_BUYER_ACCOUNT=1 NEXT_PUBLIC_VELNOX_BUYER_PRIVATE_PHOTOS=1 \
+    NEXT_PUBLIC_VELNOX_STAGING_ORDERS=0 NEXT_PUBLIC_VELNOX_API_ORIGIN=https://catalog.test \
+    NEXT_PUBLIC_VELNOX_COMMERCE_API_ORIGIN=https://buyer-edge.test pnpm --filter @velnox/storefront-web build
+fi
 VELNOX_QA_DISPOSABLE_DB=1 TEST_DATABASE_URL="$dsn" VELNOX_QA_BUYER_EDGE_BUNDLE="$work/bundle/worker.js" TSX_TSCONFIG_PATH=services/api/tsconfig.json node --import tsx scripts/check-buyer-edge-runtime.mjs
