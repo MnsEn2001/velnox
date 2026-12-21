@@ -193,6 +193,45 @@ describe("staging-only persisted unpaid order",()=>{
     expect(await stock()).toEqual({stock:1,reserved:0});
   });
 
+  it("lists stalled sandbox attempts for platform MFA review without changing inventory or sharing payment identifiers",async()=>{
+    const staffId=randomUUID();
+    await ctx.db.query("INSERT INTO users(id,email) VALUES($1,$2)",[staffId,staffId+"@example.test"]);
+    await ctx.db.query("INSERT INTO user_roles(user_id,role) VALUES($1,'superadmin')",[staffId]);
+    const reviewer=await ctx.rbac.loadActor(staffId,true);
+    await expect(orders.listSandboxPaymentReview(seller)).rejects.toMatchObject({code:"FORBIDDEN"});
+    await expect(orders.listSandboxPaymentReview(await ctx.rbac.loadActor(staffId,false))).rejects.toMatchObject({code:"FORBIDDEN"});
+    await expect(make("production").orders.listSandboxPaymentReview(reviewer)).rejects.toMatchObject({code:"DEPENDENCY_UNAVAILABLE"});
+    await expect(orders.listSandboxPaymentReview(reviewer,51)).rejects.toMatchObject({code:"VALIDATION_FAILED"});
+
+    const group=await orders.create(one,{quoteId:await quote(one),idempotencyKey:randomUUID()});
+    const attempt=await orders.prepareSandboxPayment(one,group.orderId,"sandbox");
+    expect(await orders.listSandboxPaymentReview(reviewer)).toEqual([]);
+    await ctx.db.query("UPDATE staging_payment_attempts SET created_at=now()-interval '2 minutes' WHERE order_group_id=$1",[group.orderId]);
+    expect(await make("staging","0").orders.listSandboxPaymentReview(reviewer,1)).toEqual([{
+      orderId:group.orderId,reason:"session_unconfirmed",reviewSince:expect.any(String),
+    }]);
+    expect(await stock()).toEqual({stock:1,reserved:1});
+    const sessionId="cs_test_"+randomUUID().replaceAll("-","");
+    const open={sessionId,paymentIntentId:null,observation:"open"} as const;
+    await orders.bindSandboxSession(one,attempt,open);
+    expect(await orders.listSandboxPaymentReview(reviewer)).toEqual([]);
+    await ctx.db.query("UPDATE staging_payment_attempts SET checkout_expires_at=date_trunc('second',now())-interval '1 minute' WHERE order_group_id=$1",[group.orderId]);
+    const bound=await orders.getBoundSandboxCheckout(group.orderId,attempt.idempotencyKey,sessionId);
+    expect(await orders.listSandboxPaymentReview(reviewer)).toEqual([{
+      orderId:group.orderId,reason:"expired_session_unresolved",reviewSince:expect.any(String),
+    }]);
+    const event="evt_"+randomUUID().replaceAll("-","");
+    await orders.reconcileSandboxPayment(bound,{...open,observation:"processing"},event);
+    expect(await orders.listSandboxPaymentReview(reviewer)).toEqual([{
+      orderId:group.orderId,reason:"processing_past_expiry",reviewSince:expect.any(String),
+    }]);
+    expect(await orders.releaseExpired()).toBe(0);
+    expect(await stock()).toEqual({stock:1,reserved:1});
+    await orders.reconcileSandboxPayment(bound,{...open,observation:"closed_unpaid"},event+"closed");
+    expect(await orders.listSandboxPaymentReview(reviewer)).toEqual([]);
+    expect(await stock()).toEqual({stock:1,reserved:0});
+  });
+
   it("fails closed on unselected/changed quote, disabled staging, production and unauthorized owner",async()=>{
     const q = await checkout.create(one,{postalCode:"10110"});
     const data={quoteId:q.quoteId,idempotencyKey:randomUUID()};

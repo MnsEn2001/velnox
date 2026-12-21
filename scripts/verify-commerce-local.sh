@@ -61,6 +61,7 @@ pnpm run typecheck
 pnpm run openapi:check
 pnpm --filter @velnox/api build
 node --test apps/storefront-web/app/checkout/client.test.mjs
+pnpm --filter @velnox/api exec vitest run src/payments
 
 echo "2/$steps: PostgreSQL integration (fresh independent database)"
 DATABASE_URL="$base/velnox_integration" pnpm run migrate

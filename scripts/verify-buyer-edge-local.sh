@@ -18,6 +18,7 @@ trap cleanup EXIT
 unset DATABASE_URL DATABASE_URL_POOLED TEST_DATABASE_URL JWT_SECRET MFA_ENCRYPTION_KEY GATEWAY_SERVICE_TOKEN CLOUDFLARE_API_TOKEN CLOUDFLARE_API_KEY
 unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
 export WRANGLER_LOG_PATH="$work/wrangler.log" WRANGLER_SEND_METRICS=false
+node --experimental-strip-types --test apps/buyer-edge/src/private-media.test.mjs
 pnpm --dir services/gateway exec wrangler deploy --config ../../apps/buyer-edge/wrangler.toml --dry-run --outdir "$work/bundle"
 port="$(node -e 'const s=require("node:net").createServer();s.listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')"
 "$pgbin/initdb" -D "$work/pg" -U velnox_qa -A trust --encoding=UTF8 --locale=C >/dev/null

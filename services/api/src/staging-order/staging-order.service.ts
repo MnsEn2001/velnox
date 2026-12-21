@@ -27,6 +27,7 @@ interface PaymentFence {
   state:"creating"|"open"|"processing"|"paid"|"closed_unpaid";
 }
 interface ReservationLine {variant_id:string; quantity:number}
+type ReviewReason = "session_unconfirmed" | "expired_session_unresolved" | "processing_past_expiry";
 const FIELDS = "id,quote_id,status,reservation_expires_at,reservation_expires_at <= clock_timestamp() AS expired,snapshot";
 const identifier = (input:unknown, name:string) => {
   if (typeof input !== "string" || !UUID.test(input)) {
@@ -54,7 +55,8 @@ export class StagingOrderService implements OnModuleInit, OnApplicationShutdown 
   ) {}
   onModuleInit() {
     // Continue releasing staging holds even if new orders have been disabled.
-    if (this.cfg.appEnv !== "staging") return;
+    // An auth-only replica must not run any commerce maintenance.
+    if (this.cfg.appEnv !== "staging" || this.cfg.authIssuerOnly) return;
     const sweep = () => {
       if (this.pending) return;
       this.pending = this.releaseExpired().then(()=>undefined)
@@ -283,6 +285,39 @@ export class StagingOrderService implements OnModuleInit, OnApplicationShutdown 
     if(!row) throw new VelnoxError("NOT_FOUND","bound Stripe Checkout not found");
     return {orderId,idempotencyKey:attemptKey,payableSatang:Number(row.payable_satang),
       currency:row.currency,expiresAtSeconds:Math.floor(row.checkout_expires_at.getTime()/1000)};
+  }
+
+  /** Internal read-only staging report. Flags a case for human review, never releases stock. */
+  async listSandboxPaymentReview(actor:Actor, limit=20) {
+    this.assertStaging(false);
+    if (this.cfg.authIssuerOnly || actor.mfaVerified!==true ||
+      !actor.grants.some(g=>g.role==="superadmin"&&g.storeId===undefined)) {
+      throw new VelnoxError("FORBIDDEN","sandbox payment review requires platform administrator MFA");
+    }
+    if (!Number.isInteger(limit) || limit<1 || limit>50) {
+      throw new VelnoxError("VALIDATION_FAILED","payment review limit must be 1 through 50");
+    }
+    const {rows}=await this.db.query<{
+      orderId:string;reason:ReviewReason;reviewSince:Date;
+    }>(
+      `WITH review_clock AS (SELECT statement_timestamp() AS now)
+        SELECT p.order_group_id AS "orderId",
+          CASE p.state WHEN 'creating' THEN 'session_unconfirmed'
+            WHEN 'open' THEN 'expired_session_unresolved'
+            ELSE 'processing_past_expiry' END AS reason,
+          CASE p.state WHEN 'creating' THEN p.created_at + interval '1 minute'
+            ELSE p.checkout_expires_at END AS "reviewSince"
+        FROM public.staging_payment_attempts p
+        JOIN public.staging_order_groups o ON o.id=p.order_group_id
+        CROSS JOIN review_clock c
+        WHERE o.status='unpaid_staging' AND (
+          (p.state='creating' AND p.provider_session_id IS NULL
+           AND p.created_at + interval '1 minute' <= c.now)
+          OR (p.state IN ('open','processing') AND p.checkout_expires_at <= c.now)
+        )
+        ORDER BY "reviewSince",p.order_group_id LIMIT $1`,[limit],
+    );
+    return rows.map(row=>({...row,reviewSince:row.reviewSince.toISOString()}));
   }
 
   // Caller supplies ONLY a bound, freshly retrieved observation from StripeSandboxCheckout.

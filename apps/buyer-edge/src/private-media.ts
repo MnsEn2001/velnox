@@ -77,7 +77,18 @@ export async function handlePrivatePhoto(
   }
   const object=await bucket.get(key);
   if(!object)return fail(404,"NOT_FOUND");
-  if(object.size<=0||object.size>max) {
+  // A session revoked while R2 was reading must not receive the photo stream.
+  let stillPermitted=false;
+  try { stillPermitted=await permitted(); }
+  catch {
+    void object.body.cancel().catch(()=>undefined);
+    return fail(503,"DEPENDENCY_UNAVAILABLE");
+  }
+  if(!stillPermitted){
+    void object.body.cancel().catch(()=>undefined);
+    return fail(401,"UNAUTHENTICATED");
+  }
+  if(!Number.isSafeInteger(object.size)||object.size<=0||object.size>max) {
     void object.body.cancel().catch(()=>undefined);
     return fail(503,"DEPENDENCY_UNAVAILABLE");
   }

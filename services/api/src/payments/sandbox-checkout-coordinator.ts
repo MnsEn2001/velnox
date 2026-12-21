@@ -4,7 +4,10 @@ import type { StripeSandboxCheckout } from "./stripe-sandbox.js";
 
 /** No controller is exposed until the sandbox flow has been verified against Stripe. */
 export class SandboxCheckoutCoordinator {
-  constructor(private readonly orders:StagingOrderService,private readonly stripe:StripeSandboxCheckout) {}
+  constructor(
+    private readonly orders:Pick<StagingOrderService,"prepareSandboxPayment"|"bindSandboxSession"|"getBoundSandboxCheckout"|"reconcileSandboxPayment">,
+    private readonly stripe:Pick<StripeSandboxCheckout,"verifyAccount"|"reopen"|"create"|"verifyWebhook"|"retrieve">,
+  ) {}
 
   async start(actor:Actor, orderId:string) {
     await this.stripe.verifyAccount(true);

@@ -27,3 +27,8 @@
 - ใช้ migration และ provider outcome fixtures ใน PostgreSQL disposable และ Stripe SDK ลงนาม webhook ทดสอบในเครื่อง ฟีเจอร์ไม่ได้แอบใช้ mock ใน production.
 - ตรวจผ่าน Stripe MCP แบบ read-only บน Velnox Sandbox จริง (ไม่ใช่ live): account ตรง, THB, `charges_enabled=false`, `requirements.pending_verification`. ไม่ได้สร้าง Checkout Session, ลงทะเบียน webhook, ชำระจริงหรือชำระแบบทดสอบ และไม่ได้เปลี่ยนการตั้งค่าบัญชี/ภาษี Cloudflare ยัง Free.
 - ก่อนทดสอบจริง: ตรวจสถานะ verification ใน Stripe Dashboard ของ Sandbox นี้, ใช้ restricted key และ webhook signing secret จากช่องทาง secrets เท่านั้น, ต่อ endpoint แบบ staging-only และทดสอบ success/decline/expire จริง. ห้ามเปิดรับชำระจนกว่าจะมีวิธีกู้ attempt ที่ Stripe อาจสร้างสำเร็จแต่ไม่มี session ID ใน DB และมีคิวให้ผู้ดูแลตรวจ delayed/ambiguous. ถ้ากลับมากู้ ห้ามสร้าง session ใหม่โดยเปลี่ยน idempotency key; เก็บ return paths และ request เดิมคงที่ตลอด attempt.
+
+## ตรวจรายการค้างก่อนเริ่มกู้คืน
+- `StagingOrderService.listSandboxPaymentReview` เป็นรายงานภายใน staging แบบอ่านอย่างเดียว เฉพาะผู้ดูแลแพลตฟอร์มที่ผ่าน MFA; ยังไม่มี endpoint หรือหน้าจอสาธารณะ. แสดงเพียงรหัสออเดอร์ เหตุผล และเวลาเริ่มค้าง ไม่คืนรหัส Stripe, ยอดบัตร, token หรือข้อมูลผู้ซื้อ.
+- แยกกรณีสร้าง Session ยังไม่ยืนยันเมื่อเกินหนึ่งนาที กับ Session ที่ยังเปิดหรืออยู่ระหว่างดำเนินการหลังเวลาหมดอายุ. รายงานนี้ไม่ตัดสินสถานะ paid/unpaid, ไม่สร้าง Session ใหม่, ไม่คืนสต็อก และไม่ยกเลิกออเดอร์.
+- ชุดทดสอบในเครื่องเพิ่ม coordinator สำหรับการเรียกซ้ำด้วยข้อมูลเดิมและการตรวจสถานะจาก Stripe ก่อนกระทบยอด; ใช้ผลจำลองของ provider ในชุดอัตโนมัติเท่านั้น. `verify-commerce-local.sh` รันชุดนี้ก่อนด่าน PostgreSQL.
