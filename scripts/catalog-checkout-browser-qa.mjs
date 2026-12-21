@@ -167,7 +167,15 @@ export async function runCheckoutBrowser({origin,token,buyer,variantId,title,ass
     assert.deepEqual(beforeCheckoutStorage.session,[]);
     assert(beforeCheckoutStorage.local.every(([key])=>key==="velshop:workspace:v1"));
     step="real buyer login";
-    await page.goto(web+"/checkout?variant="+encodeURIComponent(variantId));
+    if(orderEnabled){
+      // Follow the actual product action, not a fabricated checkout URL, to cover history races.
+      step="shop product detail opens the real checkout candidate";
+      await page.goto(web+"/?tab=market&q="+encodeURIComponent(title));
+      await page.locator(".tile").filter({hasText:title}).first().click();
+      await page.getByRole("dialog").getByRole("button",{name:"เพิ่มลงตะกร้า",exact:true}).click();
+      await page.waitForURL(u=>u.pathname.replace(/\/$/,"")==="/checkout"&&u.searchParams.get("variant")===variantId);
+    }else await page.goto(web+"/checkout?variant="+encodeURIComponent(variantId));
+    step="real buyer login";
     await page.getByLabel("อีเมล",{exact:true}).fill(buyer.credentials.email);
     await page.getByLabel("รหัสผ่าน",{exact:true}).fill(buyer.credentials.password);
     const login=page.waitForResponse(r=>fromApi(r)&&r.url().endsWith("/v1/auth/login")&&r.request().method()==="POST");

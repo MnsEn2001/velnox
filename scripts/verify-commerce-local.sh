@@ -60,7 +60,7 @@ echo "1/$steps: compile the API and validate its contract"
 pnpm run typecheck
 pnpm run openapi:check
 pnpm --filter @velnox/api build
-node --test apps/storefront-web/app/checkout/client.test.mjs apps/storefront-web/app/shop-inquiries.test.mjs apps/storefront-web/app/shop-workspace.test.mjs
+node --test apps/storefront-web/app/checkout/client.test.mjs apps/storefront-web/app/shop-inquiries.test.mjs apps/storefront-web/app/shop-workspace.test.mjs apps/storefront-web/app/catalog-state.test.mjs apps/storefront-web/app/product-link.test.mjs
 pnpm --filter @velnox/api exec vitest run src/payments
 
 echo "2/$steps: PostgreSQL integration (fresh independent database)"
@@ -91,4 +91,5 @@ if [[ "${VELNOX_QA_ROLE_BROWSER:-0}" == 1 ]]; then
   DATABASE_URL="$base/velnox_roles" pnpm run migrate
   TEST_DATABASE_URL="$base/velnox_roles" VELNOX_QA_BROWSER=1 node --import tsx scripts/catalog-role-http-smoke.mjs
 fi
+node scripts/velshop-discovery-browser-qa.cjs
 echo 'PASS: local fixtures only. Unpaid order tested; no Cloudflare deploy, carrier booking or Stripe charge.'

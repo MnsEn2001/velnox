@@ -1,0 +1,44 @@
+/* Keep purchase controls visible while the product information pane scrolls. */
+.velshop #product-dialog{width:min(760px,calc(100% - 28px));max-height:min(90dvh,750px);overflow:hidden;box-shadow:0 22px 60px #0f172a38}
+.velshop #product-dialog .detail{display:flex;flex-direction:column;max-height:min(calc(90dvh - 2px),748px);min-width:0}
+.velshop #product-dialog .product-top{display:flex;flex:none;align-items:center;justify-content:space-between;gap:8px;min-height:54px;border-bottom:1px solid var(--line);padding:4px 15px 4px 19px;color:var(--muted);font-size:.85rem;font-weight:650}
+.velshop #product-dialog .product-top span span{margin-inline:4px;color:#047857}
+.velshop #product-dialog .close{position:static;flex:none;border-radius:10px}
+.velshop .product-scroll{overflow-y:auto;overscroll-behavior-y:contain;min-height:0;padding:18px}
+.velshop .product-overview{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:19px}
+.velshop .product-overview:not(:has(.product-media)){grid-template-columns:minmax(0,1fr)}
+.velshop .product-media{aspect-ratio:1;border-radius:13px;display:grid;place-items:center;align-self:start;overflow:hidden;background:#f8fafc;border:1px solid var(--line)}
+.velshop .product-media img{display:block;width:100%;height:100%;object-fit:contain}
+.velshop .product-media-empty{color:#64748b}
+.velshop .product-media-empty .line-icon{width:32px;height:32px}
+.velshop .product-main,.velshop .product-more{min-width:0;overflow-wrap:anywhere}
+.velshop .product-store{display:flex;align-items:center;gap:7px;font-size:.85rem;color:var(--muted);margin:0}
+.velshop .product-store .line-icon{width:18px;height:18px;color:#047857;flex:none}
+.velshop #product-title{font-size:clamp(1.22rem,3vw,1.75rem);line-height:1.25;margin:7px 0}
+.velshop .product-status{margin:13px 0;color:var(--muted)}
+.velshop .product-status[data-error]{color:#9c2828}
+.velshop .product-status .retry{min-height:44px;margin-top:5px}
+.velshop #product-dialog .product-share input{width:100%;min-width:0}
+.velshop #product-dialog .product-share button[aria-pressed=true]{background:#f0fdf4;color:#065f46}
+.velshop #product-dialog .variants label:has(input:checked){border-color:#047857;background:#ecfdf5}
+.velshop #product-dialog .variants label:has(input:disabled){background:#f8fafc;color:var(--muted)}
+.velshop .product-availability{font-size:.82rem;display:flex;align-items:center;gap:6px;color:#065f46;font-weight:650}
+.velshop .product-availability span{width:7px;height:7px;border-radius:50%;background:#047857;flex:none}
+.velshop .product-more{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
+.velshop .product-more h3{font-size:1rem;margin:0 0 6px}
+.velshop .product-more>p{white-space:pre-wrap;margin:0;color:var(--muted)}
+.velshop .product-more .inquiry-product .line-icon{width:18px;height:18px}
+.velshop #product-dialog .product-buy{display:flex;flex:none;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--paper)}
+.velshop #product-dialog .product-buy .add{display:flex;align-items:center;justify-content:center;gap:6px;width:auto;flex:1 1 190px;min-height:48px;max-width:340px;margin:0;margin-inline-start:auto}
+.velshop .product-buy .add .line-icon{width:18px;height:18px}
+.velshop .product-price{min-width:0;overflow-wrap:anywhere}
+.velshop .product-price small{display:block;color:var(--muted);font-size:.74rem}
+.velshop .product-price .price{margin:0;font-size:clamp(1rem,4vw,1.45rem);font-variant-numeric:tabular-nums;font-weight:800}
+@media(max-width:560px){
+  .velshop #product-dialog{margin:auto 0 0;width:100%;max-height:92dvh;border-radius:17px 17px 0 0}
+  .velshop #product-dialog .detail{max-height:calc(92dvh - 2px)}
+  .velshop .product-overview{grid-template-columns:minmax(0,1fr);gap:12px}
+  .velshop .product-scroll{padding:12px 14px}
+  .velshop .product-media{aspect-ratio:auto;height:clamp(150px,31dvh,280px)}
+  .velshop #product-dialog .product-buy{padding-inline:14px}
+}

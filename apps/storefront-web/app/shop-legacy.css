@@ -139,3 +139,5 @@
 .legacy-shop .active-filters button{display:inline-flex;align-items:center;gap:6px;max-width:100%;text-align:left;overflow-wrap:anywhere;background:#ecfdf5;border:1px solid #bbebda;color:#065f46;border-radius:100px;padding:6px 10px;min-height:40px;font:inherit;font-size:.83rem}
 .legacy-shop .account-basket{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#ecfdf5;border:1px solid #bbebda;padding:14px;border-radius:12px;margin:10px 0 18px}
 .legacy-shop .account-basket p{margin:4px 0 0;color:#475569;font-size:.9rem}
+
+.legacy-shop .catalog-more{display:grid;justify-items:center;gap:7px;padding:16px 4px}.legacy-shop .catalog-more p{margin:0;font-size:.86rem;color:#475569}.legacy-shop .catalog-more button{min-height:44px}
