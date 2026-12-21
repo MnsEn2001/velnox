@@ -42,6 +42,7 @@ void main() {
     final client = MockClient((request) async {
       requests.add(request.url);
       methods.add(request.method);
+      if (requests.length == 1) return http.Response("", 503);
       final data = request.url.path.endsWith(id)
           ? {
               "id": id,
@@ -74,6 +75,12 @@ void main() {
           catalogOnly: true));
       await tester.pumpAndSettle();
       expect(requests.single.path, "/v1/catalog/products");
+      expect(find.text("ยังโหลดสินค้าไม่ได้"), findsOneWidget);
+      await tester.ensureVisible(find.text("ลองใหม่"));
+      await tester.tap(find.text("ลองใหม่"));
+      await tester.pumpAndSettle();
+      expect(find.text("ยังโหลดสินค้าไม่ได้"), findsNothing);
+      expect(requests.length, 2);
       expect(find.text("ตะกร้า"), findsNothing);
       expect(find.text("ฐานทดสอบ"), findsNothing);
       await tester.enterText(find.byType(TextField), "เก้าอี้");

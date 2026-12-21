@@ -163,7 +163,14 @@ class _ShopHomeState extends State<ShopHome> {
     }
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 275), () {
-      if (mounted) setState(() => _products = _load(input));
+      if (mounted) _refreshProducts(input);
+    });
+  }
+
+  void _refreshProducts(String query) {
+    final pending = _load(query);
+    setState(() {
+      _products = pending;
     });
   }
 
@@ -477,8 +484,7 @@ class _ShopHomeState extends State<ShopHome> {
                       : "ยังโหลดสินค้าไม่ได้"),
                   if (widget.origin.isNotEmpty)
                     TextButton(
-                        onPressed: () =>
-                            setState(() => _products = _load(_search.text)),
+                        onPressed: () => _refreshProducts(_search.text),
                         child: const Text("ลองใหม่")),
                 ])));
               }
