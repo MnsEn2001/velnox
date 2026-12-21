@@ -17,7 +17,7 @@ async function run() {
   const browser = await chromium.launch({ executablePath:process.env.CHROMIUM_EXECUTABLE || undefined, ...(proxy ? {proxy:{server:proxy}} : {}) });
   try {
     const context = await browser.newContext({ serviceWorkers:"block" });
-    await context.route(shop + "/**", async route => {
+    if(process.env.VELNOX_QA_LIVE_PAGES!=="1")await context.route(shop + "/**", async route => {
       // Fulfill no external request, regardless of host or response status.
       const u = new URL(route.request().url());
       assert.equal(u.origin, shop);
@@ -52,7 +52,7 @@ async function run() {
     const tile = page.locator(".grid").getByRole("button", {name:new RegExp(sample.title.split(" ")[0])});
     const dialog = page.getByRole("dialog", {name:sample.title, exact:true});
     const search = page.getByRole("textbox", {name:"ค้นหาสินค้า"});
-    for (const [width,height] of sizes) {
+    for (const [index,[width,height]] of sizes.entries()) {
       await page.setViewportSize({width,height});
       await page.goto(shop);
       await tile.waitFor();
@@ -78,11 +78,21 @@ async function run() {
       await tile.click();
       await dialog.getByRole("radio", {name:new RegExp(choice.sku)}).check();
       await dialog.getByRole("button", {name:"เพิ่มลงตะกร้า",exact:true}).click();
-      const price = new Intl.NumberFormat("th-TH",{style:"currency",currency:"THB",maximumFractionDigits:2,minimumFractionDigits:0}).format(choice.priceSatang/100);
-      await page.getByText("ยอดสินค้า " + price,{exact:true}).waitFor();
+      const price = new Intl.NumberFormat("th-TH",{style:"currency",currency:"THB",maximumFractionDigits:2,minimumFractionDigits:0}).format(choice.priceSatang*(index+1)/100);
+      await page.getByText("ยอดสินค้าโดยประมาณ " + price,{exact:true}).waitFor();
       assert(await page.locator("html").evaluate(fits), "cart overflow at " + width);
       assert.equal(await page.getByText("ทดลองเลือกขนส่ง").count(), 0);
       assert.equal(await page.getByRole("link",{name:"บัญชี",exact:true}).count(),0);
+      const nav=page.getByRole("navigation",{name:"เมนูหลัก"});
+      assert.equal(await nav.getByRole("link").count(),5);
+      for(const [name, heading] of [["ตลาด","ตลาด"],["ข้อความ","ข้อความ"],["โปรไฟล์","โปรไฟล์"]]){
+        await nav.getByRole("link",{name,exact:true}).click();
+        await page.getByRole("heading",{name:heading,exact:true,level:1}).waitFor();
+        assert.equal(await nav.getByRole("link",{name,exact:true}).getAttribute("aria-current"),"page");
+        assert(await page.locator("html").evaluate(fits), name+" overflow at "+width);
+      }
+      if(process.env.VELNOX_QA_CAPTURE_DIR&&[390,1440].includes(width))
+        await page.screenshot({path:path.join(process.env.VELNOX_QA_CAPTURE_DIR,"profile-"+width+".png"),animations:"disabled"});
       console.log(width+"×"+height+": live catalog, image, variant, keyboard close and local cart");
     }
     await page.setViewportSize({width:390,height:844});
@@ -137,6 +147,42 @@ async function run() {
     assert((await page.locator(".grid .tile").first().innerText()).includes(mostExpensive.title));
     await page.getByRole("button",{name:"ทั้งหมด",exact:true}).click();
     await tile.waitFor();
+    const nav=page.getByRole("navigation",{name:"เมนูหลัก"});
+    await nav.getByRole("link",{name:"ตลาด",exact:true}).click();
+    await tile.click();
+    await dialog.getByRole("button",{name:"บันทึกรายการโปรด",exact:true}).click();
+    await dialog.getByRole("button",{name:"บันทึกแล้ว",exact:true}).waitFor();
+    await page.keyboard.press("Escape");
+    await nav.getByRole("link",{name:"ข้อความ",exact:true}).click();
+    await page.getByText(/บันทึกรายการโปรด · /).waitFor();
+    await page.getByText("ยังไม่เปิดส่งข้อความระหว่างผู้ซื้อกับร้านค้าบนเว็บทดสอบ").waitFor();
+    await nav.getByRole("link",{name:"โปรไฟล์",exact:true}).click();
+    await page.getByRole("button",{name:/รายการโปรด/}).click();
+    await page.reload();
+    await page.getByRole("button",{name:new RegExp(sample.title+" เปิดดู")}).click();
+    await dialog.getByRole("button",{name:"บันทึกแล้ว",exact:true}).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button",{name:"‹ โปรไฟล์"}).click();
+    await page.getByRole("button",{name:/ตั้งค่า/}).click();
+    await page.getByRole("checkbox",{name:/แสดงสินค้าแบบกะทัดรัด/}).check();
+    await page.reload();
+    await page.getByRole("heading",{name:"ตั้งค่า",exact:true}).waitFor();
+    assert(await page.getByRole("checkbox",{name:/แสดงสินค้าแบบกะทัดรัด/}).isChecked());
+    await nav.getByRole("link",{name:"หน้าแรก",exact:true}).click();
+    await page.getByRole("heading",{name:"ช้อปในแบบของคุณ"}).waitFor();
+    assert.equal(await page.locator(".velshop").getAttribute("data-compact"),"true");
+    await page.goBack();
+    await page.getByRole("button",{name:"ล้างข้อมูลในเบราว์เซอร์",exact:true}).click();
+    await page.getByRole("button",{name:"ยกเลิก",exact:true}).click();
+    assert(await page.getByRole("checkbox",{name:/แสดงสินค้าแบบกะทัดรัด/}).isChecked());
+    await page.getByRole("button",{name:"ล้างข้อมูลในเบราว์เซอร์",exact:true}).click();
+    await page.getByRole("button",{name:"ยืนยันล้างข้อมูล",exact:true}).click();
+    await page.getByText("ล้างข้อมูลในเบราว์เซอร์นี้แล้ว").waitFor();
+    await nav.getByRole("link",{name:"ตะกร้า",exact:true}).click();
+    await page.getByText("ยังไม่มีสินค้าในตะกร้า").waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("tab"),"cart");
+    await page.goto(shop+"/?tab=messages");
+    await page.getByRole("button",{name:"เปิดตลาด"}).waitFor();
     assert.deepEqual(writes,[]);
     assert.deepEqual(pageErrors,[]);
     console.log("PASS: product links, browser history, live search, server-side category filters, price sorting, CORS and closed account/checkout");

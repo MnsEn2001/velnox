@@ -131,3 +131,50 @@ body:has(.velshop){margin:0}
   .velshop .categories{flex-wrap:wrap;overflow:visible}
   .velshop .categories button{padding-inline:8px}
 }
+
+/* One navigation landmark: top on wide screens, docked on phones. */
+.velshop .shop-nav{max-width:1320px;margin:auto;display:flex;gap:6px;padding:0 clamp(12px,3.5vw,42px) 9px}
+.velshop .shop-nav a{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:7px 16px;border:1px solid transparent;border-radius:10px;color:var(--muted);font-size:.94rem;font-weight:700;text-decoration:none;position:relative}
+.velshop .shop-nav a:hover{background:#f1f6f2;color:var(--ink)}
+.velshop .shop-nav [aria-current=page]{color:var(--dark-green);background:var(--mint);border-color:#c9e2d1}
+.velshop .shop-nav small{border-radius:20px;background:var(--dark-green);color:white;min-width:20px;padding:2px 4px;text-align:center;font-size:.69rem;line-height:1.2}
+.velshop .shop-workspace{max-width:830px;margin:auto;display:grid;gap:13px;padding-bottom:16px}
+.velshop .workspace-heading{padding:clamp(18px,3vw,36px);border:1px solid #c9e2d1;border-radius:17px;background:linear-gradient(115deg,#eaf6ed,#d8ede1)}
+.velshop .workspace-heading h1{margin:0;font-size:clamp(1.85rem,4.5vw,3rem);line-height:1.22}
+.velshop .workspace-heading>p:last-child{margin:8px 0 0;color:#335749}
+.velshop .market-heading{margin-bottom:14px}
+.velshop .workspace-card{padding:clamp(13px,2vw,22px);background:var(--paper);border:1px solid var(--line);border-radius:14px;min-width:0}
+.velshop .workspace-card h2{font-size:1.12rem;margin:0 0 6px}
+.velshop .workspace-card p{color:var(--muted);margin:5px 0 12px;line-height:1.55}
+.velshop .identity{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:13px}
+.velshop .identity p{margin-bottom:0}
+.velshop .identity .workspace-action{grid-column:2;justify-self:start}
+.velshop .workspace-icon{display:grid;place-items:center;width:38px;height:38px;background:var(--mint);color:var(--dark-green);border-radius:10px;flex:none}
+.velshop .workspace-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.velshop .workspace-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;text-align:start;gap:10px;min-height:58px}
+.velshop .workspace-row small,.velshop .workspace-switch small{display:block;margin-top:3px;color:var(--muted);overflow-wrap:anywhere}
+.velshop .workspace-row strong{overflow-wrap:anywhere}
+.velshop .workspace-row>.line-icon{color:var(--dark-green)}
+.velshop .workspace-row:hover{border-color:#a3c5ad}
+.velshop .workspace-action{display:inline-flex;align-items:center;min-height:44px;padding:6px 12px;background:var(--paper);border:1px solid var(--line);border-radius:9px;color:var(--dark-green);font-size:.88rem;font-weight:750;text-decoration:none}
+.velshop .workspace-action:hover{background:var(--mint)}
+.velshop .workspace-action.danger{color:#972727}
+.velshop .workspace-controls{display:flex;gap:8px;flex-wrap:wrap}
+.velshop .workspace-switch{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:48px}
+.velshop .workspace-switch input{width:22px;height:22px;flex:none;accent-color:var(--dark-green)}
+.velshop .workspace-list{list-style:none;padding:0;margin:0}
+.velshop .workspace-list>li{border-top:1px solid var(--line);padding-block:5px}
+.velshop .workspace-list-button{width:100%;border:0;background:none;padding:3px 5px}
+.velshop .workspace-list-button:hover{background:#f4f8f4}
+.velshop .save-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+.velshop .shop-workspace>.back{justify-self:start;color:var(--dark-green)}
+.velshop .product-share button[aria-pressed=true]{color:var(--dark-green);background:var(--mint)}
+.velshop[data-compact=true] .photo{aspect-ratio:1.8}
+.velshop[data-compact=true] .info strong{min-height:0}
+@media(max-width:680px){
+  .velshop .shop-nav{position:fixed;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));inset:auto 0 0;z-index:4;gap:3px;max-width:none;padding:4px 5px max(5px,env(safe-area-inset-bottom));background:var(--paper);border-top:1px solid var(--line)}
+  .velshop .shop-nav a{flex-direction:column;gap:2px;padding:3px 1px;font-size:.72rem;white-space:nowrap}
+  .velshop .shop-nav small{position:absolute;top:0;left:calc(50% + 6px)}
+  .velshop .shop-footer{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+}
+@media(max-width:440px){.velshop .workspace-shortcuts{grid-template-columns:1fr}}
