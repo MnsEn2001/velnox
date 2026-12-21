@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import "./management.css";
+import CenterAudit from "./center-audit.jsx";
 
 const money = new Intl.NumberFormat("th-TH", {style:"currency",currency:"THB"});
 const uuid = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -11,6 +12,7 @@ const paths = {
   storeList: "/v1/seller/stores",
   products: store => "/v1/seller/stores/"+id(store)+"/products",
   queue: "/v1/admin/catalog/review",
+  audit: "/v1/admin/audit/moderation",
   storeQueue: "/v1/admin/stores/review",
   decideStore: (store,action) => "/v1/admin/stores/"+id(store)+"/"+action,
   review: product => "/v1/admin/catalog/products/"+id(product)+"/review"
@@ -62,6 +64,8 @@ export default function Management({surface,managementOrigin,catalogOrigin,queue
   const [pendingStores,setPendingStores]=useState(null), [storeCursor,setStoreCursor]=useState(null), [selectedStore,setSelectedStore]=useState(null);
   const [stores,setStores]=useState([]), [storeId,setStoreId]=useState("");
   const [items,setItems]=useState([]),[nextCursor,setNextCursor]=useState(null), [selected,setSelected]=useState(null);
+  const [auditRows,setAuditRows]=useState(null),[auditCursor,setAuditCursor]=useState(null);
+  const [auditFilters,setAuditFilters]=useState({}),[auditReadError,setAuditReadError]=useState(false);
   const processedQueueRequest=useRef(null);
   useEffect(()=>{
     if(!isAdmin||!session||busy||!queueRequest||processedQueueRequest.current===queueRequest)return;
@@ -84,6 +88,8 @@ export default function Management({surface,managementOrigin,catalogOrigin,queue
   function clearData() {
     setStores([]); setStoreId(""); setItems([]); setNextCursor(null); setSelected(null);
     setSection("products");setPendingStores(null);setStoreCursor(null);setSelectedStore(null);
+    setAuditRows(null);setAuditCursor(null);setAuditFilters({});setAuditReadError(false);
+    processedQueueRequest.current=null;
   }
   function usePage(result,append=false) {
     const rows=Array.isArray(result?.items)?result.items:[];
@@ -103,7 +109,9 @@ export default function Management({surface,managementOrigin,catalogOrigin,queue
   async function acceptTokens(tokens) {
     if (typeof tokens?.accessToken!=="string"||!tokens.accessToken||typeof tokens.refreshToken!=="string"||!tokens.refreshToken) throw new Error("missing token");
     setChallenge(null);clearData();setSession(tokens);
-    if(isAdmin) usePage(await api(paths.queue,{access:tokens.accessToken}));
+    if(isAdmin) {
+      if(queueRequest?.section!=="audit")usePage(await api(paths.queue,{access:tokens.accessToken}));
+    }
     else {
       const result=await api(paths.storeList,{access:tokens.accessToken});
       setStores(Array.isArray(result?.items)?result.items:[]);
@@ -192,10 +200,29 @@ export default function Management({surface,managementOrigin,catalogOrigin,queue
     setStoreCursor(uuid.test(result?.nextCursor ?? "")?result.nextCursor:null);
     if(!append)setSelectedStore(null);
   }
+  async function loadAudit(filters) {
+    const append=filters===null;
+    const selectedFilters=append?auditFilters:filters;
+    if(append&&!auditCursor)return;
+    if(!append){setAuditFilters(selectedFilters);setAuditRows(null);setAuditCursor(null);}
+    setAuditReadError(false);
+    const query=new URLSearchParams(Object.entries(selectedFilters).filter(([,value])=>value));
+    if(append)query.set("cursor",auditCursor);
+    try {
+      const result=await api(paths.audit+(query.size?"?"+query.toString():""),{access:session.accessToken});
+      if(!Array.isArray(result?.items))throw new Error("invalid audit response");
+      setAuditRows(previous=>append?[...previous,...result.items.filter(row=>!previous.some(existing=>existing.id===row.id))]:result.items);
+      setAuditCursor(uuid.test(result.nextCursor??"")?result.nextCursor:null);
+    } catch(error) {
+      setAuditRows(null);setAuditCursor(null);setAuditReadError(true);
+      throw error;
+    }
+  }
   function showSection(next) {
-    if(busy||(next!=="stores"&&next!=="products")||section===next)return;
+    if(busy||!["stores","products","audit"].includes(next)||section===next)return;
     setSection(next);setError("");setNotice("");
     if(next==="stores")void run(async()=>loadStoreQueue());
+    else if(next==="audit")void run(async()=>loadAudit({}));
     else {setSelected(null);reload();}
   }
   function decideStore(event) {
@@ -245,7 +272,9 @@ export default function Management({surface,managementOrigin,catalogOrigin,queue
       {isAdmin&&<nav className="mg-review-nav" aria-label="ประเภทงานตรวจสอบ">
         <button type="button" className="mg-secondary" aria-pressed={section==="products"} onClick={()=>showSection("products")} disabled={busy}>ตรวจสอบสินค้า</button>
         <button type="button" className="mg-secondary" aria-pressed={section==="stores"} onClick={()=>showSection("stores")} disabled={busy}>ตรวจสอบร้านค้า</button>
+        <button type="button" className="mg-secondary" aria-pressed={section==="audit"} onClick={()=>showSection("audit")} disabled={busy}>ดูบันทึกการตรวจ</button>
       </nav>}
+      {isAdmin&&section==="audit"&&<CenterAudit busy={busy} rows={auditRows} cursor={auditCursor} readError={auditReadError} load={filters=>run(async()=>loadAudit(filters))}/>}
       {isAdmin&&section==="stores"&&<div className="mg-grid">
         <section className="mg-card" aria-labelledby="store-review-queue">
           <div className="mg-section-head mg-distribute"><div><Icon kind="list"/><h2 id="store-review-queue">คิวคำขอเปิดร้าน</h2></div><button type="button" className="mg-secondary" onClick={()=>run(async()=>loadStoreQueue())} disabled={busy}>โหลดคิวร้านค้าใหม่</button></div>

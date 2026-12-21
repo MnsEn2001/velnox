@@ -78,6 +78,8 @@ async function run() {
       await tile.click();
       await dialog.getByRole("radio", {name:new RegExp(choice.sku)}).check();
       await dialog.getByRole("button", {name:"เพิ่มลงตะกร้า",exact:true}).click();
+      await page.getByText(/^เพิ่มลงตะกร้าแล้ว:/).waitFor();
+      await page.getByRole("navigation",{name:"เมนูหลัก"}).getByRole("link",{name:/^ตะกร้า/}).click();
       const price = new Intl.NumberFormat("th-TH",{style:"currency",currency:"THB",maximumFractionDigits:2,minimumFractionDigits:0}).format(choice.priceSatang*(index+1)/100);
       await page.getByText("ยอดสินค้าโดยประมาณ " + price,{exact:true}).waitFor();
       assert(await page.locator("html").evaluate(fits), "cart overflow at " + width);
@@ -124,7 +126,7 @@ async function run() {
     await page.getByRole("button",{name:"ปิดรายละเอียด"}).click();
     await tile.waitFor();
     await search.fill("nothing-velnox-check");
-    await page.getByText("ไม่พบสินค้าในหมวดหรือคำค้นนี้",{exact:true}).waitFor();
+    await page.getByText("ไม่พบสินค้าที่ตรงตัวกรอง",{exact:true}).waitFor();
     await search.fill("Metro Carry");
     await tile.waitFor();
     const emptyCategory=page.waitForResponse(r=>r.url().startsWith(api+"/v1/catalog/products?")&&

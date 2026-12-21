@@ -88,3 +88,18 @@ button.seller-header-logout:hover{background:#ffffff29}
   button.seller-header-logout{width:40px;min-height:40px;padding:0}
 }
 @media(max-width:690px){.seller-access{grid-template-columns:minmax(0,1fr)}.seller-identity-sheet{padding-inline:16px}}
+
+.seller-product-description{white-space:pre-wrap;overflow-wrap:anywhere}
+.seller-edit-product{margin-top:12px}
+.seller-variant-heading{font-size:15px;margin:16px 0 8px}
+.seller-variant-create{display:grid;gap:12px}
+.seller-variant-create fieldset{min-inline-size:0;display:grid;gap:10px;margin:0;padding:10px 12px 12px;border:1px solid var(--mg-line);border-radius:12px}
+.seller-variant-create legend{padding-inline:5px;color:var(--mg-muted);font-weight:700;font-size:13px}
+.seller-variant-create fieldset>button{justify-self:start}
+.seller-variant-list{display:grid;gap:9px;margin:0 0 14px;padding:0;list-style:none}
+.seller-variant-list li{min-width:0;border:1px solid var(--mg-line);border-radius:12px;padding:10px 12px}
+.seller-variant-summary{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.seller-variant-summary span{min-width:0;overflow-wrap:anywhere}
+.seller-variant-summary small{display:block;color:var(--mg-muted)}
+.seller-variant-summary button{flex:none}
+.seller-variant-list li form{margin-top:10px}

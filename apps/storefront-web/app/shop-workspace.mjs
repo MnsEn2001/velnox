@@ -1,4 +1,4 @@
-const SCREENS = new Set(["market", "messages", "cart", "profile", "orders", "saved", "settings"]);
+const SCREENS = new Set(["market", "categories", "messages", "cart", "profile", "orders", "saved", "settings"]);
 const ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const KEY = "velshop:workspace:v1";
 export const EMPTY_WORKSPACE = { cart: [], saved: [], activity: [], compact: false };
@@ -31,6 +31,10 @@ export function cleanWorkspace(value) {
     id: x.id, title: x.title, variantId: x.variantId,
     sku: typeof x.sku === "string" ? x.sku.slice(0, 80) : "",
     priceSatang: x.priceSatang, qty: x.qty,
+    ...(typeof x.storeId === "string" && ID.test(x.storeId) ? {
+      storeId:x.storeId, storeName:typeof x.storeName==="string"?x.storeName.slice(0,160):"",
+    } : {}),
+    ...(typeof x.imageUrl === "string" && x.imageUrl.length <= 1200 ? {imageUrl:x.imageUrl} : {}),
   }])).values()];
   const activity = bounded(value?.activity, 20).filter(x => product(x) &&
     ["cart", "saved"].includes(x.kind) && Number.isSafeInteger(x.at) && x.at > 0 &&

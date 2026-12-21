@@ -50,6 +50,37 @@ function priceSatang(input) {
   const value=Number(baht)*100+Number(change.padEnd(2,"0"));
   return Number.isSafeInteger(value) && value>0 ? value : null;
 }
+const skuPattern=/^[A-Z0-9][A-Z0-9._-]{0,63}$/;
+function readPriceAndStock(price, stock) {
+  const priceSatangValue=priceSatang(String(price));
+  const stockText=String(stock);
+  if(priceSatangValue===null || !/^\d{1,7}$/.test(stockText) || Number(stockText)>1_000_000) return null;
+  return {priceSatang:priceSatangValue,stock:Number(stockText)};
+}
+function priceInput(value) {
+  return Number.isSafeInteger(value) && value>0 ? Math.floor(value/100)+"."+String(value%100).padStart(2,"0") : "";
+}
+const priceError="ราคาเป็นบาทไม่เกิน 2 ตำแหน่ง และจำนวนต้องเป็นจำนวนเต็ม 0–1,000,000";
+function CatalogFields({product}) {
+  return <>
+    <label>ชื่อสินค้า<input name="title" required maxLength={120} defaultValue={product?.title??""}/></label>
+    <label>รายละเอียด<textarea name="description" rows={3} maxLength={5000} defaultValue={product?.description??""}/></label>
+    <label>หมวดหมู่<select name="category" required defaultValue={product?.category??""}>
+      <option value="">เลือกหมวด</option>
+      {product?.category&&!Object.hasOwn(categories,product.category)&&<option value={product.category}>{product.category}</option>}
+      {Object.entries(categories).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+    </select></label>
+  </>;
+}
+function VariantFields({variant}) {
+  return <div className="mg-fields">
+    <label>ราคา (บาท)<input name="price" required inputMode="decimal" placeholder="199.00" maxLength={11} defaultValue={priceInput(variant?.priceSatang)}/></label>
+    <label>จำนวนคงเหลือ<input name="stock" inputMode="numeric" required maxLength={7} defaultValue={variant?.stock??""}/></label>
+  </div>;
+}
+function productFields(f) {
+  return {title:String(f.get("title")).trim(),description:String(f.get("description")).trim(),category:String(f.get("category"))};
+}
 function messageFor(error) {
   if (error?.status === 401) return "ยืนยันตัวตนไม่สำเร็จหรือเซสชันหมดอายุ";
   if (error?.status === 403) return "บัญชีนี้ไม่มีสิทธิ์หรือยังไม่ได้ยืนยัน MFA";
@@ -94,6 +125,9 @@ export default function SellerWorkspace({enabled,inquiriesEnabled,ordersEnabled=
   const [stores,setStores]=useState([]), [storeId,setStoreId]=useState("");
   const [items,setItems]=useState([]),[nextCursor,setNextCursor]=useState(null), [selected,setSelected]=useState(null);
   const [storeRole,setStoreRole]=useState(null),[editingStore,setEditingStore]=useState(false);
+  const [editingProduct,setEditingProduct]=useState(false),[editingVariant,setEditingVariant]=useState(null);
+  const [draftVariantRows,setDraftVariantRows]=useState([1]);
+  const nextVariantRow=useRef(2);
   const [productQuery,setProductQuery]=useState(""),[productStatus,setProductStatus]=useState("all");
   const activeStore=stores.find(store=>store.id===storeId);
   async function api(path, options={}) {
@@ -110,7 +144,7 @@ export default function SellerWorkspace({enabled,inquiriesEnabled,ordersEnabled=
     return response.json();
   }
   function clearData() {
-    setStores([]); setStoreId(""); setStoreRole(null); setEditingStore(false); setItems([]); setNextCursor(null); setSelected(null); setInbox(null); setThread(null); setView("shop"); setProductQuery(""); setProductStatus("all");
+    setStores([]); setStoreId(""); setStoreRole(null); setEditingStore(false); setItems([]); setNextCursor(null); setSelected(null); setInbox(null); setThread(null); setView("shop"); setEditingProduct(false); setEditingVariant(null); setDraftVariantRows([1]); setProductQuery(""); setProductStatus("all");
   }
   function usePage(result,append=false) {
     const rows=Array.isArray(result?.items)?result.items:[];
@@ -209,31 +243,58 @@ export default function SellerWorkspace({enabled,inquiriesEnabled,ordersEnabled=
       rememberStore(changed);setEditingStore(false);setNotice("ส่งคำขอเปิดร้านให้ VelCenter ตรวจสอบแล้ว");
     });
   }
-  function clearProducts(){setItems([]);setNextCursor(null);setSelected(null);setProductQuery("");setProductStatus("all");}
+  function clearProducts(){setItems([]);setNextCursor(null);setSelected(null);setEditingProduct(false);setEditingVariant(null);setDraftVariantRows([1]);setProductQuery("");setProductStatus("all");}
   function reload(append=false) {
     const path=paths.products(storeId);
     void run(async()=>usePage(await api(path+(append&&nextCursor?"?cursor="+encodeURIComponent(nextCursor):""),{access:session.accessToken}),append));
   }
   function createDraft(event) {
     event.preventDefault();
-    const form=event.currentTarget,f=new FormData(form),satang=priceSatang(String(f.get("price"))),stock=String(f.get("stock"));
-    if(satang===null || !/^\d{1,7}$/.test(stock) || Number(stock)>1_000_000) {setError("ราคาเป็นบาทไม่เกิน 2 ตำแหน่ง และจำนวนต้องเป็นจำนวนเต็ม 0–1,000,000");return;}
-    const sku=String(f.get("sku")).trim().toUpperCase();
-    if(!/^[A-Z0-9][A-Z0-9._-]{0,63}$/.test(sku)) {setError("รหัสสินค้าต้องเริ่มด้วย A–Z หรือ 0–9 และใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข จุด ขีดกลาง หรือขีดล่าง");return;}
-    const body={title:String(f.get("title")).trim(),description:String(f.get("description")).trim(),category:String(f.get("category")),variants:[{sku,priceSatang:satang,stock:Number(stock)}]};
+    const form=event.currentTarget,f=new FormData(form),prices=f.getAll("price"),stocks=f.getAll("stock");
+    const skus=f.getAll("sku").map(value=>String(value).trim().toUpperCase());
+    if(skus.length<1||skus.length>20||skus.some(sku=>!skuPattern.test(sku))) {
+      setError("รหัสสินค้าต้องเริ่มด้วย A–Z หรือ 0–9 และใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข จุด ขีดกลาง หรือขีดล่าง");return;
+    }
+    if(new Set(skus).size!==skus.length){setError("รหัสสินค้าของแต่ละตัวเลือกต้องไม่ซ้ำกัน");return;}
+    const amounts=skus.map((_,i)=>readPriceAndStock(prices[i],stocks[i]));
+    if(amounts.some(value=>value===null)){setError(priceError);return;}
+    const body={...productFields(f),variants:skus.map((sku,i)=>({sku,...amounts[i]}))};
+    if(!body.title){setError("กรุณากรอกชื่อสินค้า");return;}
     void run(async()=>{
       const newDraft=await api(paths.products(storeId),{method:"POST",access:session.accessToken,body});
       setItems(previous=>[newDraft,...previous.filter(x=>x.id!==newDraft.id)]);setSelected(null);
-      form.reset();setNotice("บันทึกฉบับร่างแล้ว ยังไม่แสดงในหน้าร้าน");
+      form.reset();setDraftVariantRows([1]);setNotice("บันทึกฉบับร่างแล้ว ยังไม่แสดงในหน้าร้าน");
+    });
+  }
+  function saveProduct(event) {
+    event.preventDefault();
+    if(!selected||selected.status!=="draft")return;
+    const productId=selected.id,body=productFields(new FormData(event.currentTarget));
+    if(!body.title){setError("กรุณากรอกชื่อสินค้า");return;}
+    void run(async()=>{
+      const saved=await api(paths.products(storeId)+"/"+id(productId),{method:"PATCH",access:session.accessToken,body});
+      setItems(previous=>previous.map(x=>x.id===productId?saved:x));
+      setSelected(saved);setEditingProduct(false);setNotice("บันทึกข้อมูลสินค้าแล้ว");
+    });
+  }
+  function saveVariant(event, variant) {
+    event.preventDefault();
+    if(!selected||selected.status!=="draft"||variant.reserved!==0)return;
+    const values=new FormData(event.currentTarget),body=readPriceAndStock(values.get("price"),values.get("stock"));
+    if(!body){setError(priceError);return;}
+    void run(async()=>{
+      const saved=await api(paths.products(storeId)+"/"+id(selected.id)+"/variants/"+id(variant.id),{method:"PATCH",access:session.accessToken,body});
+      setSelected(previous=>({...previous,variants:previous.variants.map(x=>x.id===saved.id?saved:x)}));
+      setEditingVariant(null);setNotice("บันทึกราคาและสต็อกแล้ว");
     });
   }
   function open(row) {
-    setSelected(null);
+    setSelected(null);setEditingProduct(false);setEditingVariant(null);
     const path=paths.products(storeId)+"/"+id(row.id);
     void run(async()=>setSelected(await api(path,{access:session.accessToken})));
   }
   function submitDraft() {
-    if(!selected || selected.status!=="draft")return;
+    if(!selected || selected.status!=="draft" || editingProduct || editingVariant)return;
     void run(async()=>{
       const changed=await api(paths.products(storeId)+"/"+id(selected.id)+"/submit",{method:"POST",access:session.accessToken});
       setItems(rows=>rows.map(row=>row.id===changed.id?changed:row));
@@ -348,16 +409,39 @@ export default function SellerWorkspace({enabled,inquiriesEnabled,ordersEnabled=
         </section>
         {selected?<section className="mg-card">
           <div className="mg-section-head"><Icon kind="box"/><h2>{selected.title}</h2></div>
-          <p>{selected.description||"ยังไม่มีรายละเอียด"}</p><dl className="mg-variants">{selected.variants?.map(v=><div key={v.id}><dt>{v.sku}</dt><dd>{money.format(v.priceSatang/100)} · คงเหลือ {v.stock}</dd></div>)}</dl>
-            <div className="mg-actions">{selected.status==="draft"&&<button type="button" disabled={busy} onClick={submitDraft}>ส่งตรวจสอบ</button>}<button type="button" className="mg-secondary" disabled={busy} onClick={()=>setSelected(null)}>กลับไปสร้างฉบับร่าง</button></div>
+          {editingProduct?<form onSubmit={saveProduct} key={selected.id}>
+            <CatalogFields product={selected}/>
+            <div className="mg-actions"><button disabled={busy}>บันทึกข้อมูลสินค้า</button><button className="mg-secondary" type="button" onClick={()=>setEditingProduct(false)} disabled={busy}>ยกเลิก</button></div>
+          </form>:<>
+            <p className="seller-product-description">{selected.description||"ยังไม่มีรายละเอียด"}</p>
+            {selected.status==="draft"&&<button type="button" className="mg-secondary seller-edit-product" onClick={()=>setEditingProduct(true)} disabled={busy||Boolean(editingVariant)}>แก้ไขข้อมูลสินค้า</button>}
+          </>}
+          <h3 className="seller-variant-heading">รหัสสินค้า ราคา และจำนวน</h3>
+          <ul className="seller-variant-list">{selected.variants?.map(v=><li key={v.id}>
+            <div className="seller-variant-summary">
+              <span><strong>{v.sku}</strong><small>{money.format(v.priceSatang/100)} · คงเหลือ {v.stock}{v.reserved>0?" · จองแล้ว "+v.reserved:""}</small></span>
+              {selected.status==="draft"&&v.reserved===0&&editingVariant!==v.id&&<button type="button" className="mg-secondary" aria-label={"แก้ไขราคาและสต็อก "+v.sku} onClick={()=>setEditingVariant(v.id)} disabled={busy||editingProduct||Boolean(editingVariant)}>แก้ไข</button>}
+            </div>
+            {editingVariant===v.id&&<form onSubmit={event=>saveVariant(event,v)} aria-label={"ราคาและสต็อก "+v.sku}>
+              <VariantFields variant={v}/>
+              <div className="mg-actions"><button disabled={busy}>บันทึกราคาและสต็อก</button><button type="button" className="mg-secondary" onClick={()=>setEditingVariant(null)} disabled={busy}>ยกเลิก</button></div>
+            </form>}
+          </li>)}</ul>
+          {selected.status!=="draft"&&<p>แก้ไขได้เฉพาะฉบับร่าง สินค้าที่กำลังตรวจสอบหรือเผยแพร่จะไม่ถูกแก้ไขจากหน้านี้</p>}
+          <div className="mg-actions">{selected.status==="draft"&&<button type="button" disabled={busy||editingProduct||Boolean(editingVariant)} onClick={submitDraft}>ส่งตรวจสอบ</button>}<button type="button" className="mg-secondary" disabled={busy} onClick={()=>{setSelected(null);setEditingProduct(false);setEditingVariant(null);}}>กลับไปสร้างฉบับร่าง</button></div>
         </section>: stores.find(s=>s.id===storeId)?.status==="approved"?<section className="mg-card">
           <div className="mg-section-head"><Icon kind="plus"/><h2>สร้างฉบับร่าง</h2></div>
           <form onSubmit={createDraft} key={storeId}>
-            <label>ชื่อสินค้า<input name="title" required maxLength={120}/></label>
-            <label>รายละเอียด<textarea name="description" rows={3} maxLength={5000}/></label>
-            <label>หมวดหมู่<select name="category" required defaultValue=""><option value="">เลือกหมวด</option>{Object.entries(categories).map(([key, label])=><option key={key} value={key}>{label}</option>)}</select></label>
-            <label>รหัสสินค้า (SKU)<input name="sku" required maxLength={64}/></label>
-            <div className="mg-fields"><label>ราคา (บาท)<input name="price" required inputMode="decimal" placeholder="199.00" maxLength={11}/></label><label>จำนวนคงเหลือ<input name="stock" inputMode="numeric" required maxLength={7}/></label></div>
+            <CatalogFields/>
+            <div className="seller-variant-create">
+            {draftVariantRows.map((row,index)=><fieldset key={row}>
+              <legend>ตัวเลือกสินค้า {index+1}</legend>
+              <label>รหัสสินค้า (SKU)<input name="sku" required maxLength={64}/></label>
+              <VariantFields/>
+              {draftVariantRows.length>1&&<button type="button" className="mg-secondary" onClick={()=>setDraftVariantRows(rows=>rows.filter(key=>key!==row))} disabled={busy}>เอาตัวเลือก {index+1} ออก</button>}
+            </fieldset>)}
+            </div>
+            <button type="button" className="mg-secondary" onClick={()=>{const row=nextVariantRow.current++;setDraftVariantRows(rows=>[...rows,row]);}} disabled={busy||draftVariantRows.length>=20}>เพิ่มตัวเลือกสินค้า</button>
             <button disabled={busy}>บันทึกฉบับร่าง</button>
           </form>
         </section>:null}

@@ -16,6 +16,32 @@ const _categories = <String, String>{
 String _money(int amount) =>
     "฿${(amount / 100).toStringAsFixed(amount % 100 == 0 ? 0 : 2)}";
 
+enum _MarketSort { recommended, lowToHigh, highToLow }
+
+enum _PriceBand { any, underTwoHundred, twoToFive, fiveToTen, overTen }
+
+const _sortLabels = {
+  _MarketSort.recommended: "แนะนำ",
+  _MarketSort.lowToHigh: "ราคาต่ำไปสูง",
+  _MarketSort.highToLow: "ราคาสูงไปต่ำ",
+};
+
+const _priceLabels = {
+  _PriceBand.any: "ทุกช่วงราคา",
+  _PriceBand.underTwoHundred: "ต่ำกว่า ฿200",
+  _PriceBand.twoToFive: "฿200–499.99",
+  _PriceBand.fiveToTen: "฿500–999.99",
+  _PriceBand.overTen: "฿1,000 ขึ้นไป",
+};
+
+bool _matchesPrice(int amount, _PriceBand band) => switch (band) {
+      _PriceBand.any => true,
+      _PriceBand.underTwoHundred => amount < 20000,
+      _PriceBand.twoToFive => amount >= 20000 && amount < 50000,
+      _PriceBand.fiveToTen => amount >= 50000 && amount < 100000,
+      _PriceBand.overTen => amount >= 100000,
+    };
+
 class Item {
   const Item(this.id, this.title, this.description, this.category, this.store,
       this.price, this.available, this.image, this.asset);
@@ -86,11 +112,14 @@ class _ShopHomeState extends State<ShopHome> {
   final _scroll = ScrollController();
   final GlobalKey _catalog = GlobalKey();
   final Map<String, ({Item product, int count})> _cart = {};
+  final Map<String, Item> _wishlist = {};
   late Future<List<Item>> _products;
   String _category = "";
   int _page = 0;
   late bool _preview;
-  bool _sort = false;
+  _MarketSort _sort = _MarketSort.recommended;
+  _PriceBand _priceBand = _PriceBand.any;
+  bool _inStock = false;
   int? _demoCarrier;
   bool _demoConfirmed = false;
   Timer? _debounce;
@@ -148,6 +177,10 @@ class _ShopHomeState extends State<ShopHome> {
       _preview = !_preview;
       _category = "";
       _cart.clear();
+      _wishlist.clear();
+      _sort = _MarketSort.recommended;
+      _priceBand = _PriceBand.any;
+      _inStock = false;
       _search.clear();
       _demoCarrier = null;
       _demoConfirmed = false;
@@ -184,12 +217,89 @@ class _ShopHomeState extends State<ShopHome> {
       });
   void _go(int page) {
     if (page == 2 && widget.catalogOnly) return;
+    _focus.unfocus();
     setState(() => _page = page);
-    if (page == 1) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _focus.requestFocus();
+  }
+
+  void _selectCategory(String category) {
+    setState(() {
+      _category = category;
+      if (widget.catalogOnly) {
+        _debounce?.cancel();
+        _products = _load(_search.text);
+      }
+    });
+  }
+
+  void _resetFilters() {
+    _debounce?.cancel();
+    setState(() {
+      _search.clear();
+      _category = "";
+      _sort = _MarketSort.recommended;
+      _priceBand = _PriceBand.any;
+      _inStock = false;
+      _products = _load("");
+    });
+  }
+
+  void _toggleWishlist(Item product) => setState(() {
+        if (_wishlist.remove(product.id) == null) {
+          _wishlist[product.id] = product;
+        }
       });
-    }
+
+  void _showFilters() {
+    var draftPrice = _priceBand;
+    var draftStock = _inStock;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (ctx, redraw) => SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text("ตัวกรองสินค้า",
+                    style: Theme.of(ctx).textTheme.titleLarge),
+                CheckboxListTile(
+                  value: draftStock,
+                  onChanged: (value) =>
+                      redraw(() => draftStock = value ?? false),
+                  title: const Text("มีสินค้าเท่านั้น"),
+                  contentPadding: EdgeInsets.zero,
+                ),
+                const Text("ช่วงราคา"),
+                for (final band in _PriceBand.values)
+                  RadioListTile<_PriceBand>(
+                    title: Text(_priceLabels[band]!),
+                    value: band,
+                    groupValue: draftPrice,
+                    onChanged: (value) {
+                      if (value != null) redraw(() => draftPrice = value);
+                    },
+                  ),
+                FilledButton(
+                  onPressed: () {
+                    setState(() {
+                      _priceBand = draftPrice;
+                      _inStock = draftStock;
+                    });
+                    Navigator.pop(sheetContext);
+                  },
+                  child: const Text("แสดงผล"),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<List<({String id, String sku, int price, bool available})>>
@@ -264,6 +374,21 @@ class _ShopHomeState extends State<ShopHome> {
                           color: VelnoxTokens.emeraldDark,
                           fontWeight: FontWeight.w700)),
                   Text(p.title, style: Theme.of(ctx).textTheme.titleLarge),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        _toggleWishlist(p);
+                        redraw(() {});
+                      },
+                      icon: Icon(_wishlist.containsKey(p.id)
+                          ? Icons.favorite
+                          : Icons.favorite_border),
+                      label: Text(_wishlist.containsKey(p.id)
+                          ? "นำออกจากรายการโปรด"
+                          : "เก็บในรายการโปรด"),
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   Text(p.description.isEmpty
                       ? "ยังไม่มีรายละเอียดสินค้า"
@@ -360,24 +485,26 @@ class _ShopHomeState extends State<ShopHome> {
           toolbarHeight: 58,
           title: _page == 2
               ? const Text("ตะกร้า")
-              : Row(children: [
-                  Semantics(
-                      label: "VelShop",
-                      child: Container(
-                          width: 40,
-                          height: 40,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                              color: VelnoxTokens.ink,
-                              borderRadius: BorderRadius.circular(12)),
-                          child: Image.asset(
-                              "assets/brand/velnox-mark-white-512.png",
-                              width: 23,
-                              height: 23,
-                              excludeFromSemantics: true))),
-                  const SizedBox(width: 8),
-                  Expanded(child: _toolbarSearch())
-                ]),
+              : _page == 3
+                  ? const Text("รายการโปรด")
+                  : Row(children: [
+                      Semantics(
+                          label: "VelShop",
+                          child: Container(
+                              width: 40,
+                              height: 40,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                  color: VelnoxTokens.ink,
+                                  borderRadius: BorderRadius.circular(12)),
+                              child: Image.asset(
+                                  "assets/brand/velnox-mark-white-512.png",
+                                  width: 23,
+                                  height: 23,
+                                  excludeFromSemantics: true))),
+                      const SizedBox(width: 8),
+                      Expanded(child: _toolbarSearch())
+                    ]),
           actions: [
             if (!widget.catalogOnly &&
                 widget.preview &&
@@ -405,23 +532,30 @@ class _ShopHomeState extends State<ShopHome> {
       bottomNavigationBar: NavigationBar(
           backgroundColor: Colors.white,
           indicatorColor: _mint,
-          selectedIndex: _page,
-          onDestinationSelected: _go,
+          selectedIndex: widget.catalogOnly && _page == 3 ? 2 : _page,
+          onDestinationSelected: (index) =>
+              _go(widget.catalogOnly && index == 2 ? 3 : index),
           destinations: [
             const NavigationDestination(
                 icon: Icon(Icons.home_outlined), label: "หน้าแรก"),
             const NavigationDestination(
-                icon: Icon(Icons.search), label: "ค้นหา"),
+                icon: Icon(Icons.storefront_outlined), label: "ตลาด"),
             if (!widget.catalogOnly)
               const NavigationDestination(
                   icon: Icon(Icons.shopping_bag_outlined), label: "ตะกร้า"),
+            const NavigationDestination(
+                icon: Icon(Icons.favorite_border), label: "รายการโปรด"),
           ]),
       body: SafeArea(
           top: false,
           child: Center(
               child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 900),
-            child: _page == 2 ? _basket() : _storefront(),
+            child: switch (_page) {
+              2 => _basket(),
+              3 => _savedProducts(),
+              _ => _storefront(),
+            },
           ))),
     );
   }
@@ -442,7 +576,7 @@ class _ShopHomeState extends State<ShopHome> {
                     child: Text("โหมดทดลอง · ไม่มีการสั่งซื้อหรือชำระเงินจริง",
                         style: TextStyle(
                             color: VelnoxTokens.warning, fontSize: 12))),
-              if (_search.text.isEmpty) _hero(),
+              if (_page == 0 && _search.text.isEmpty) _hero(),
               ...[
                 const Padding(
                     padding: EdgeInsets.only(top: 16, bottom: 8),
@@ -457,10 +591,12 @@ class _ShopHomeState extends State<ShopHome> {
                         _search.text.isNotEmpty ? "ผลการค้นหา" : "สินค้าแนะนำ",
                         style: const TextStyle(
                             fontSize: 21, fontWeight: FontWeight.w800))),
-                TextButton(
-                    onPressed: () => setState(() => _sort = !_sort),
-                    child: Text(_sort ? "ราคา: ต่ำไปสูง" : "จัดเรียงราคา"))
               ]),
+              if (_page == 1 ||
+                  _inStock ||
+                  _priceBand != _PriceBand.any ||
+                  _sort != _MarketSort.recommended)
+                _marketControls(),
             ])),
         FutureBuilder<List<Item>>(
             future: _products,
@@ -487,17 +623,37 @@ class _ShopHomeState extends State<ShopHome> {
               final items = s.data!
                   .where((p) =>
                       (_category.isEmpty || p.category == _category) &&
+                      (!_inStock || p.available) &&
+                      _matchesPrice(p.price, _priceBand) &&
                       (!_preview ||
                           p.title
                               .toLowerCase()
                               .contains(_search.text.trim().toLowerCase())))
                   .toList();
-              if (_sort) items.sort((a, b) => a.price.compareTo(b.price));
+              if (_sort != _MarketSort.recommended) {
+                items.sort((a, b) {
+                  final order = a.price.compareTo(b.price);
+                  if (order == 0) return a.id.compareTo(b.id);
+                  return _sort == _MarketSort.lowToHigh ? order : -order;
+                });
+              }
               if (items.isEmpty) {
-                return const SliverToBoxAdapter(
-                    child: Padding(
-                        padding: EdgeInsets.all(20),
-                        child: Text("ไม่พบสินค้าในหมวดหรือคำค้นนี้")));
+                return SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(children: [
+                      const Text("ไม่พบสินค้าในหมวดหรือคำค้นนี้"),
+                      if (_category.isNotEmpty ||
+                          _search.text.isNotEmpty ||
+                          _inStock ||
+                          _priceBand != _PriceBand.any)
+                        TextButton(
+                          onPressed: _resetFilters,
+                          child: const Text("ล้างตัวกรองทั้งหมด"),
+                        ),
+                    ]),
+                  ),
+                );
               }
               return SliverPadding(
                   padding: const EdgeInsets.fromLTRB(14, 0, 14, 15),
@@ -560,6 +716,88 @@ class _ShopHomeState extends State<ShopHome> {
                   ));
             }),
       ]);
+  Widget _marketControls() => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            PopupMenuButton<_MarketSort>(
+              tooltip: "จัดเรียงสินค้า",
+              initialValue: _sort,
+              onSelected: (value) => setState(() => _sort = value),
+              itemBuilder: (context) => [
+                for (final mode in _MarketSort.values)
+                  PopupMenuItem(value: mode, child: Text(_sortLabels[mode]!)),
+              ],
+              child: Chip(
+                avatar: const Icon(Icons.sort, size: 18),
+                label: Text(_sortLabels[_sort]!),
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: _showFilters,
+              icon: const Icon(Icons.tune, size: 18),
+              label: const Text("ตัวกรอง"),
+            ),
+            if (_category.isNotEmpty)
+              InputChip(
+                label: Text(_categories[_category]!),
+                onDeleted: () => _selectCategory(""),
+              ),
+            if (_priceBand != _PriceBand.any)
+              InputChip(
+                label: Text(_priceLabels[_priceBand]!),
+                onDeleted: () => setState(() => _priceBand = _PriceBand.any),
+              ),
+            if (_inStock)
+              InputChip(
+                label: const Text("มีสินค้าเท่านั้น"),
+                onDeleted: () => setState(() => _inStock = false),
+              ),
+          ],
+        ),
+      );
+
+  Widget _savedProducts() => ListView(
+        padding: const EdgeInsets.all(14),
+        children: [
+          const Text("สินค้าที่บันทึก",
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+          const Text("รายการเก็บไว้ระหว่างเปิดแอป ไม่ได้ซิงก์กับบัญชี"),
+          if (_wishlist.isEmpty) ...[
+            const SizedBox(height: 20),
+            const Text("ยังไม่มีสินค้าในรายการโปรด"),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => _go(1),
+                child: const Text("เลือกดูสินค้า"),
+              ),
+            ),
+          ],
+          for (final item in _wishlist.values.toList().reversed)
+            Card(
+              child: ListTile(
+                leading: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: _Image(item: item, preview: _preview),
+                ),
+                title: Text(item.title),
+                subtitle: Text(item.store),
+                onTap: () => _detail(item),
+                trailing: IconButton(
+                  onPressed: () => _toggleWishlist(item),
+                  tooltip: "นำออกจากรายการโปรด",
+                  icon: const Icon(Icons.favorite),
+                ),
+              ),
+            ),
+        ],
+      );
+
   Widget _toolbarSearch() => SizedBox(
       height: 42,
       child: TextField(
@@ -607,13 +845,7 @@ class _ShopHomeState extends State<ShopHome> {
                     child: InkWell(
                         key: ValueKey("category-${c.key}"),
                         borderRadius: BorderRadius.circular(13),
-                        onTap: () => setState(() {
-                              _category = c.key;
-                              if (widget.catalogOnly) {
-                                _debounce?.cancel();
-                                _products = _load(_search.text);
-                              }
-                            }),
+                        onTap: () => _selectCategory(c.key),
                         child: SizedBox(
                             width: 78,
                             child: Column(children: [

@@ -11,7 +11,7 @@ const modules = [
   { id:"stores", label:"คิวเปิดร้าน", icon:"store" },
   { id:"categories", label:"หมวดหมู่", icon:"tag", info:"หมวดหมู่ปัจจุบันแสดงที่ VelShop การเปลี่ยนหมวดหมู่จากหลังบ้านยังไม่ได้เปิดใช้งาน" },
   { id:"staff", label:"ทีมงาน", icon:"users", info:"การเพิ่มพนักงานและแก้ไขสิทธิ์ต้องใช้บริการจัดการบัญชีของบริษัท ยังไม่มีแบบฟอร์มแก้ไขสิทธิ์จากหน้านี้" },
-  { id:"audit", label:"ประวัติการตรวจ", icon:"history", info:"ระบบตรวจร้านและสินค้าบันทึกการตัดสินฝั่งบริการแล้ว แต่หน้านี้ยังไม่มีสิทธิ์เรียกดูบันทึกทั้งหมด" },
+  { id:"audit", label:"ประวัติการตรวจ", icon:"history" },
   { id:"payments", label:"ตรวจสอบการชำระเงิน", icon:"warning", info:"ยังไม่เปิดรับเงินจริง และหน้าสาธารณะไม่ได้เรียกดูรายการชำระเงินหรือคืนเงิน" },
   { id:"tracking", label:"ติดตามพัสดุ", icon:"truck", info:"ต้องเชื่อมผู้ให้บริการขนส่งจริงก่อน จึงจะแสดงเลขติดตามหรือเหตุการณ์ของพัสดุได้" },
   { id:"marketing", label:"การตลาด", icon:"marketing", info:"ยังไม่ได้เชื่อมการจัดการแบนเนอร์จากหลังบ้าน จึงไม่สามารถเปลี่ยนภาพหรือประกาศที่หน้าร้านผ่านหน้านี้" },
@@ -48,7 +48,7 @@ export default function CenterWorkspace({managementOrigin,catalogOrigin}) {
     const sync=()=>{
       const id=readLocation();
       setActive(id);
-      if(id==="products"||id==="stores")setQueueRequest({section:id});
+      if(["products","stores","audit"].includes(id))setQueueRequest({section:id});
     };
     sync();
     window.addEventListener("hashchange",sync);
@@ -56,10 +56,10 @@ export default function CenterWorkspace({managementOrigin,catalogOrigin}) {
   },[]);
   function choose(id) {
     setActive(id);
-    if(window.location.hash==="#"+id&&(id==="products"||id==="stores"))setQueueRequest({section:id});
+    if(window.location.hash==="#"+id&&["products","stores","audit"].includes(id))setQueueRequest({section:id});
   }
   const blocked=modules.find(entry=>entry.id===active)?.info;
-  const workbench=active==="overview"||active==="products"||active==="stores";
+  const workbench=["overview","products","stores","audit"].includes(active);
   return <div className="vc-shell">
     <a className="vc-skip" href="#vc-main">ข้ามไปยังพื้นที่ทำงาน</a>
     <header className="vc-header">

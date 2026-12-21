@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import "./shop.css";
 import "./shop-legacy.css";
 import "./shop-product.css";
+import "./shop-cart.css";
+import {CartDrawer,CartContents} from "./shop-cart.jsx";
 import {productFromURL, productURL, shareProductURL} from "./product-link.mjs";
 import ShopOrders from "./shop-orders.jsx";
 import ShopInquiries from "./shop-inquiries.jsx";
@@ -95,6 +97,9 @@ export default function Shop({ apiOrigin, staging = false, commerceOrigin = "" }
   },[]);
   const [workspace,setWorkspace] = useState(null);
   const [storageAvailable,setStorageAvailable] = useState(true);
+  const [cartOpen,setCartOpen]=useState(false);
+  const [cartNotice,setCartNotice]=useState("");
+  const [excluded,setExcluded]=useState(new Set());
   const [feedback,setFeedback] = useState("");
   const [resetOpen,setResetOpen] = useState(false);
   const {cart,saved,activity,compact}=workspace??EMPTY_WORKSPACE;
@@ -167,17 +172,28 @@ export default function Shop({ apiOrigin, staging = false, commerceOrigin = "" }
   const qty=cart.reduce((n,c)=>n+c.qty,0);
   const change=(p,n,{recordAdd=false}={})=>{
     const entry=cart.find(x=>lineKey(x)===lineKey(p));
+    if(entry&&entry.qty+n<1)toggleLines([lineKey(p)],true);
     if(!entry&&n>0&&cart.length>=24){setFeedback("ตะกร้าในเบราว์เซอร์นี้เก็บได้สูงสุด 24 รายการ");return false;}
     setWorkspace(old=>{
       old=old??EMPTY_WORKSPACE;
       const prev=old.cart.find(x=>lineKey(x)===lineKey(p));
       const next=(prev?.qty??0)+n;
-      const items=next<1?old.cart.filter(x=>lineKey(x)!==lineKey(p)):prev?old.cart.map(x=>lineKey(x)===lineKey(p)?{...x,qty:Math.min(next,99)}:x):[...old.cart,{id:p.id,title:p.title,variantId:p.variantId,sku:p.sku,priceSatang:p.priceSatang,qty:1}];
+      const items=next<1?old.cart.filter(x=>lineKey(x)!==lineKey(p)):prev?old.cart.map(x=>lineKey(x)===lineKey(p)?{...x,qty:Math.min(next,99)}:x):[...old.cart,{id:p.id,title:p.title,variantId:p.variantId,sku:p.sku,priceSatang:p.priceSatang,qty:1,storeId:p.storeId,storeName:p.storeName,imageUrl:p.imageUrl}];
       return {...old,cart:items,activity:recordAdd?record(old,"cart",p):old.activity};
     });
     return true;
   };
+  const toggleLines=(ids,include)=>setExcluded(old=>{
+    const next=new Set(old);
+    for(const id of ids)include?next.delete(id):next.add(id);
+    return next;
+  });
+  const removeLine=(item)=>{
+    setWorkspace(old=>({...old,cart:old.cart.filter(line=>lineKey(line)!==lineKey(item))}));
+    toggleLines([lineKey(item)],true);
+  };
   const go=page=>{
+    setCartNotice("");
     move(page,page==="home"?DEFAULT_CATALOG:{},"pushState",page!==screen);
     if(page==="home")setAnnouncement(0);
   };
@@ -200,20 +216,31 @@ export default function Shop({ apiOrigin, staging = false, commerceOrigin = "" }
     if(value===query)return;
     move(screen==="home"&&!value?"home":"market",{query:value},screen==="market"?"replaceState":"pushState");
   };
+  const cartProps={items:cart,excluded,toggleLines,apiOrigin,connected:connectedCommerce,
+    Icon,money,lineKey,change,removeLine,
+    onBrowse:()=>{setCartOpen(false);go("market");},
+    onViewCart:()=>{setCartOpen(false);go("cart");}};
   return <div className="velshop legacy-shop" data-compact={compact}>
     <header><div className="head">
       <button className="brand" type="button" onClick={()=>go("home")} aria-label="หน้าแรก VelShop"><BrandMark/><span>Velnox</span></button>
       {nav}
       <form className="search" role="search" onSubmit={e=>{e.preventDefault();go("market");}}><input aria-label="ค้นหาสินค้า" placeholder="ค้นหาสินค้า" enterKeyHint="search" maxLength={80} value={query} onChange={e=>updateQuery(e.target.value)}/>{query&&<button type="button" className="search-clear" aria-label="ล้างคำค้น" onClick={()=>updateQuery("")}><Icon name="close"/></button>}<button type="submit" aria-label="เปิดผลค้นหา"><Icon name="search"/></button></form>
-      <div className="head-actions">{showAccount&&<Link className="account-nav" href="/account">บัญชี</Link>}<button type="button" className="cart" aria-label="เปิดตะกร้า" onClick={()=>go("cart")}><Icon name="cart"/>{qty>0&&<b>{qty>99?"99+":qty}</b>}</button></div>
+      <div className="head-actions">{showAccount&&<Link className="account-nav" href="/account">บัญชี</Link>}<button type="button" className="cart" aria-label="เปิดตะกร้า" aria-haspopup="dialog" onClick={()=>setCartOpen(true)}><Icon name="cart"/>{qty>0&&<b>{qty>99?"99+":qty}</b>}</button></div>
     </div></header>
     <main>
+      {cartNotice&&<p className="cart-added-notice" role="status">{cartNotice}</p>}
       {staging && <div className="preview">ฐานทดสอบ · ข้อมูลตัวอย่างจาก Neon ไม่มีการสั่งซื้อจริง</div>}
       {!storageAvailable&&<p className="preview" role="status">เบราว์เซอร์นี้ไม่อนุญาตให้บันทึก การเปลี่ยนแปลงจะหายเมื่อปิดหรือโหลดหน้าใหม่</p>}
-      {["profile","saved","settings","messages","orders"].includes(screen)?<WorkspacePage {...{screen,go,showAccount,saved,activity,compact,resetOpen,setResetOpen,openProduct,toggleSaved}} onCompact={value=>setWorkspace(old=>({...old,compact:value}))} onReset={()=>{setWorkspace(EMPTY_WORKSPACE);setResetOpen(false);setFeedback("ล้างข้อมูลในเบราว์เซอร์นี้แล้ว");}} feedback={feedback} orders={showOrders?<ShopOrders origin={commerceOrigin} catalog={apiOrigin}/>:null} inquiries={showInquiries?<ShopInquiries origin={commerceOrigin} catalog={apiOrigin}/>:null}/>:screen==="cart"?<section className="basket"><button className="back" onClick={()=>go("market")}>‹ กลับไปตลาด</button><h1>ตะกร้าของฉัน</h1>{connectedCommerce&&<div className="account-basket">
-      <div><strong>ตะกร้าในบัญชี</strong><p>ดูสินค้าในบัญชี เลือกขนส่ง และตรวจยอดก่อนยืนยันรายการทดสอบ</p></div>
-      <Link className="workspace-action" href="/checkout">เปิดตะกร้าในบัญชี <Icon name="arrow"/></Link>
-      </div>}{cart.length>0&&connectedCommerce&&<h2>ตะกร้าในเบราว์เซอร์นี้</h2>}{cart.length===0?<p>ยังไม่มีสินค้าในตะกร้า</p>:<><ul>{cart.map(x=><li key={lineKey(x)}><div><strong>{x.title}</strong>{x.sku&&<small className="basket-sku">รุ่น {x.sku}</small>}<p>{money(x.priceSatang)}</p></div><div className="quantity"><button aria-label={"ลดจำนวน "+x.title} onClick={()=>change(x,-1)}>−</button><span>{x.qty}</span><button aria-label={"เพิ่มจำนวน "+x.title} onClick={()=>change(x,1)}>+</button></div></li>)}</ul><p className="subtotal">ยอดสินค้าโดยประมาณ {money(cart.reduce((n,x)=>n+x.priceSatang*x.qty,0))}</p><p>{connectedCommerce?"รายการที่เก็บในเบราว์เซอร์ยังไม่รวมในตะกร้าบัญชี":"ยังไม่เปิดสั่งซื้อ เมื่อเปิดแล้วคุณจะเลือกขนส่งได้เองก่อนชำระเงิน"}</p></>}</section>:<>
+      {["profile","saved","settings","messages","orders"].includes(screen)?<WorkspacePage {...{screen,go,showAccount,saved,activity,compact,resetOpen,setResetOpen,openProduct,toggleSaved}} onCompact={value=>setWorkspace(old=>({...old,compact:value}))} onReset={()=>{setWorkspace(EMPTY_WORKSPACE);setResetOpen(false);setFeedback("ล้างข้อมูลในเบราว์เซอร์นี้แล้ว");}} feedback={feedback} orders={showOrders?<ShopOrders origin={commerceOrigin} catalog={apiOrigin}/>:null} inquiries={showInquiries?<ShopInquiries origin={commerceOrigin} catalog={apiOrigin}/>:null}/>:screen==="categories"?<section className="legacy-category-directory" aria-labelledby="legacy-category-title">
+        <div className="workspace-heading"><p className="eyebrow">VelShop / ตลาด</p><h1 id="legacy-category-title">หมวดหมู่สินค้า</h1><p>เลือกหมวดเพื่อเปิดดูสินค้าในตลาด</p></div>
+        <div className="legacy-category-grid">{categories.map(([key,name,icon])=><a key={key} href={key?"/?tab=market&category="+key:"/?tab=market"} onClick={e=>{
+          if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+          e.preventDefault();move("market",{...DEFAULT_CATALOG,category:key},"pushState",true);
+        }}><span className="workspace-icon"><Icon name={icon}/></span><strong>{name}</strong><Icon name="arrow"/></a>)}</div>
+      </section>:screen==="cart"?<section className="basket legacy-cart-page">
+        <button className="back" onClick={()=>go("market")}>‹ กลับไปตลาด</button><h1>ตะกร้าของฉัน</h1>
+        <CartContents {...cartProps} mode="page"/>
+      </section>:<>
       {screen==="market"&&<div className="workspace-heading market-heading"><p className="eyebrow">VelShop / ตลาด</p><h1>ตลาด</h1><p>ค้นหาสินค้า สำรวจหมวด และเปรียบเทียบราคา</p></div>}
       {discovery&&<>
         <section className="legacy-announcement" aria-label="ประกาศ VelShop" aria-roledescription="carousel">
@@ -228,7 +255,7 @@ export default function Shop({ apiOrigin, staging = false, commerceOrigin = "" }
         <aside className="legacy-seller"><div><span className="seller-icon"><Icon name="store"/></span><span><strong>เปิดร้านกับ Velnox</strong><small>เว็บไซต์สำหรับผู้ขาย</small></span></div><a href="https://velseller.pages.dev/">ไปที่ VelSeller <Icon name="arrow"/></a></aside>
       </>}
       <div className="category-toolbar">
-        <nav className="categories" aria-label="หมวดสินค้า">{categories.map(([key,name,icon])=><button type="button" key={key} aria-pressed={key===category} onClick={()=>applyCategory(key)}>{key&&<Icon name={icon}/>} {name}</button>)}</nav>
+        <nav className="categories" aria-label="หมวดสินค้า">{categories.map(([key,name,icon])=><button type="button" key={key} aria-pressed={key===category} onClick={()=>applyCategory(key)}>{key&&<Icon name={icon}/>} {name}</button>)}<a className="legacy-categories-link" href="/?tab=categories" onClick={e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();go("categories");}}>ทุกหมวดหมู่ <Icon name="arrow"/></a></nav>
       </div>
       {featured.length>0&&<section className="legacy-featured" aria-label="สินค้าแนะนำ">
         <div className="featured-heading"><div><h2><Icon name="trend"/> สินค้าแนะนำ</h2><p>เลือกจากแค็ตตาล็อก VelShop</p></div><a href="/?tab=market" onClick={openMarket}>ดูทั้งหมด <Icon name="arrow"/></a></div>
@@ -272,7 +299,8 @@ export default function Shop({ apiOrigin, staging = false, commerceOrigin = "" }
       </section></div></>}
     </main>
     <footer className="shop-footer"><strong>VelShop</strong>{!connectedCommerce&&<span>แค็ตตาล็อกสำหรับทดลองใช้งาน · ยังไม่เปิดสั่งซื้อหรือชำระเงิน</span>}{screen==="home"&&<a href="#catalog">ดูรายการสินค้า</a>}</footer>
-    {selected&&<ProductDialog key={selected.id??"invalid"} item={selected} apiOrigin={apiOrigin} inquiry={showInquiries?product=><ShopInquiries origin={commerceOrigin} catalog={apiOrigin} product={product} onSent={()=>go("messages")}/>:null} onClose={()=>{clearProduct();setFeedback("");}} saved={saved.some(x=>x.id===selected.id)} onSave={toggleSaved} feedback={feedback} onAdd={(product)=>{if(connectedCommerce&&product.variantId){clearProduct({restoreEntry:false});router.push("/checkout?variant="+encodeURIComponent(product.variantId));return;}if(change(product,1,{recordAdd:true}))go("cart");}} />}
+    {cartOpen&&<CartDrawer {...cartProps} onClose={()=>setCartOpen(false)}/>}
+    {selected&&<ProductDialog key={selected.id??"invalid"} item={selected} apiOrigin={apiOrigin} inquiry={showInquiries?product=><ShopInquiries origin={commerceOrigin} catalog={apiOrigin} product={product} onSent={()=>go("messages")}/>:null} onClose={()=>{clearProduct();setFeedback("");}} saved={saved.some(x=>x.id===selected.id)} onSave={toggleSaved} feedback={feedback} onAdd={(product)=>{if(connectedCommerce&&product.variantId){clearProduct({restoreEntry:false});router.push("/checkout?variant="+encodeURIComponent(product.variantId));return;}if(change(product,1,{recordAdd:true})){clearProduct();setCartNotice("เพิ่มลงตะกร้าแล้ว: "+product.title);}}} />}
   </div>;
 }
 function ProductDialog({item,apiOrigin,onClose,onAdd,saved,onSave,feedback,inquiry}) {

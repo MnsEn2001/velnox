@@ -119,6 +119,83 @@ void main() {
     }, () => client);
   });
 
+  testWidgets("legacy market filters apply and clear, and favorites reopen",
+      (tester) async {
+    const first = "12345678-1234-4234-8234-123456789abc";
+    const second = "22345678-1234-4234-8234-123456789abc";
+    final client = MockClient((request) async {
+      final data = request.url.path.endsWith(first)
+          ? {"id": first, "variants": []}
+          : {
+              "items": [
+                {
+                  "id": first,
+                  "title": "สินค้าทดสอบราคากลาง",
+                  "category": "fashion",
+                  "priceSatang": 45900,
+                  "available": true
+                },
+                {
+                  "id": second,
+                  "title": "สินค้าทดสอบราคาสูง",
+                  "category": "tech",
+                  "priceSatang": 89900,
+                  "available": true
+                }
+              ]
+            };
+      return http.Response.bytes(utf8.encode(jsonEncode(data)), 200);
+    });
+    await http.runWithClient(() async {
+      await tester.pumpWidget(const ShopApp(
+          preview: false,
+          origin: "https://catalog.example.test",
+          catalogOnly: true));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("ตลาด"));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("ตัวกรอง"));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text("฿200–499.99"));
+      await tester.tap(find.text("฿200–499.99"));
+      await tester.ensureVisible(find.text("แสดงผล"));
+      await tester.tap(find.text("แสดงผล"));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(InputChip, "฿200–499.99"), findsOneWidget);
+      expect(find.text("สินค้าทดสอบราคาสูง"), findsNothing);
+      final item = find.text("สินค้าทดสอบราคากลาง");
+      await tester.ensureVisible(item);
+      await tester.pumpAndSettle();
+      if (item.hitTestable().evaluate().isEmpty) {
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -180));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text("เก็บในรายการโปรด"));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("เก็บในรายการโปรด"));
+      await tester.pumpAndSettle();
+      expect(find.text("นำออกจากรายการโปรด"), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("รายการโปรด"));
+      await tester.pumpAndSettle();
+      expect(item, findsOneWidget);
+      await tester.tap(find.byTooltip("นำออกจากรายการโปรด"));
+      await tester.pumpAndSettle();
+      expect(find.text("ยังไม่มีสินค้าในรายการโปรด"), findsOneWidget);
+      await tester.tap(find.text("ตลาด"));
+      await tester.pumpAndSettle();
+      final chip = tester
+          .widget<InputChip>(find.widgetWithText(InputChip, "฿200–499.99"));
+      chip.onDeleted!();
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(InputChip, "฿200–499.99"), findsNothing);
+      expect(tester.takeException(), isNull);
+    }, () => client);
+  });
+
   for (final size in const [
     Size(320, 640),
     Size(360, 800),

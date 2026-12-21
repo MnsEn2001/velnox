@@ -22,3 +22,6 @@ button.mg-secondary{background:#fff;color:var(--mg-ink);border-color:var(--mg-li
 .mg-review-nav button[aria-pressed="true"]{border-color:var(--mg-accent);background:#ecfdf5;color:#065f46}
 .mg-store-description{margin-bottom:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 .mg-distribute{flex-wrap:wrap}
+.mg-audit{display:grid;gap:12px}.mg-audit-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.mg-audit .mg-actions{margin-top:0}
+.mg-audit-results{list-style:none;padding:0;margin:0;display:grid;gap:8px}.mg-audit-results>li{display:grid;grid-template-columns:minmax(7.5rem,1fr) minmax(8rem,1.1fr) minmax(7rem,1fr);gap:8px;border-top:1px solid var(--mg-line);padding:9px 0;font-size:.88rem;min-width:0}.mg-audit-results details{min-width:0}.mg-audit-results summary{cursor:pointer}.mg-audit-results p{margin-top:4px;overflow-wrap:anywhere;font-size:.8rem}
+@media(max-width:790px){.mg-audit-filters,.mg-audit-results>li{grid-template-columns:minmax(0,1fr)}}

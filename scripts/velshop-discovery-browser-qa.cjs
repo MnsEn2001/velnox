@@ -12,7 +12,7 @@ const out=resolve("apps/storefront-web/out");
 const types={".html":"text/html; charset=utf-8",".js":"text/javascript",".css":"text/css",".svg":"image/svg+xml",".txt":"text/plain"};
 const id=n=>"d0000000-0000-4000-8000-"+String(n).padStart(12,"0");
 const products=Array.from({length:26},(_,i)=>({
-  id:id(i+1),title:"ชา QA "+String(i+1).padStart(2,"0"),priceSatang:9900+i*100,category:"home",storeName:"ร้านทดสอบ",available:true,
+  id:id(i+1),title:"ชา QA "+String(i+1).padStart(2,"0"),priceSatang:9900+i*100,category:"home",storeId:id(600+(i%2)),storeName:i%2?"ร้านทดสอบ ข":"ร้านทดสอบ ก",available:true,
 }));
 let secondHits=0;
 const server=createServer(async(req,res)=>{
@@ -32,8 +32,8 @@ const server=createServer(async(req,res)=>{
       const product=products.find(x=>x.id===match[1]);
       if(!product)return json(res,404,{error:"not found"});
       return json(res,200,{...product,description:"รายละเอียดสำหรับทดสอบ",variants:[
-        {id:id(100),sku:"QA สินค้ามีสต็อก",priceSatang:product.priceSatang,available:true},
-        {id:id(101),sku:"QA สินค้าหมด",priceSatang:product.priceSatang,available:false},
+        {id:id(100+products.indexOf(product)),sku:"QA สินค้ามีสต็อก",priceSatang:product.priceSatang,available:true},
+        {id:id(200+products.indexOf(product)),sku:"QA สินค้าหมด",priceSatang:product.priceSatang,available:false},
       ]});
     }
     const target=resolve(out,"."+url.pathname+(url.pathname.endsWith("/")?"index.html":""));
@@ -103,8 +103,49 @@ async function main(){
     await tiles.first().waitFor();
     assert.equal(await page.getByRole("textbox",{name:"ค้นหาสินค้า",exact:true}).inputValue(),"ชา");
     assert.equal(await page.getByRole("button",{name:"ล้างช่วงราคา",exact:true}).isVisible(),true);
+    const add=async index=>{
+      await page.goto(origin+"/?tab=market");
+      await tiles.nth(index).click();
+      await page.getByRole("dialog").getByRole("button",{name:"เพิ่มลงตะกร้า",exact:true}).click();
+      await page.getByText(/^เพิ่มลงตะกร้าแล้ว:/).waitFor();
+      await page.waitForURL(u=>u.searchParams.get("tab")==="market"&&!u.searchParams.has("product"));
+    };
+    await add(0);
+    await add(1);
+    const drawer=page.getByRole("dialog",{name:"ตะกร้าของฉัน",exact:true});
+    await page.getByRole("button",{name:"เปิดตะกร้า",exact:true}).click();
+    await drawer.getByText("ยอดสินค้าโดยประมาณ ฿199",{exact:true}).waitFor();
+    for(const width of [320,390,768,1440]){
+      await page.setViewportSize({width,height:820});
+      assert.equal(await drawer.evaluate(el=>el.scrollWidth>el.clientWidth+1),false,"drawer width "+width);
+    }
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({state:"detached"});
+    await page.getByRole("button",{name:"เปิดตะกร้า",exact:true}).click();
+    await drawer.getByRole("button",{name:"ดูตะกร้าเต็มหน้า",exact:true}).click();
+    await drawer.waitFor({state:"detached"});
+    await page.setViewportSize({width:320,height:820});
+    const firstStore=page.getByRole("region",{name:"ร้านทดสอบ ก",exact:true});
+    const secondStore=page.getByRole("region",{name:"ร้านทดสอบ ข",exact:true});
+    await firstStore.getByRole("checkbox",{name:"เลือกทั้งร้าน ร้านทดสอบ ก",exact:true}).uncheck();
+    await page.getByText("ยอดสินค้าโดยประมาณ ฿100",{exact:true}).waitFor();
+    assert.equal(await page.getByRole("checkbox",{name:"เลือกสินค้าทั้งหมด",exact:true}).evaluate(el=>el.indeterminate),true);
+    await secondStore.getByRole("button",{name:/^เพิ่มจำนวน/}).click();
+    await page.getByText("ยอดสินค้าโดยประมาณ ฿200",{exact:true}).waitFor();
+    await firstStore.getByRole("button",{name:/^นำ .* ออกจากตะกร้า$/}).click();
+    await firstStore.waitFor({state:"detached"});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,"cart overflow");
+    await page.reload();
+    await page.getByText("ยอดสินค้าโดยประมาณ ฿200",{exact:true}).waitFor();
+    await page.getByRole("navigation",{name:"เมนูหลัก"}).getByRole("link",{name:"ตลาด",exact:true}).click();
+    await page.getByRole("link",{name:"ทุกหมวดหมู่",exact:true}).click();
+    await page.getByRole("heading",{name:"หมวดหมู่สินค้า",exact:true}).waitFor();
+    await page.getByRole("link",{name:"บ้านและไลฟ์สไตล์",exact:true}).click();
+    await page.waitForURL(u=>u.searchParams.get("category")==="home");
+    await tiles.first().waitFor();
+    assert.equal(await page.getByRole("button",{name:"ล้างหมวดหมู่",exact:true}).isVisible(),true);
     assert.deepEqual(faults,[]);
-    console.log("PASS VelShop preserves search, filters, and loaded products through details/back; pagination retry and dedupe; 320/390/768/1440");
+    console.log("PASS VelShop preserves search, filters, and loaded products through details/back; pagination retry and dedupe; cart drawer, two-store selection/subtotals, quantity, removal, reload, categories; 320/390/768/1440");
   }finally{await browser.close();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>server.close());

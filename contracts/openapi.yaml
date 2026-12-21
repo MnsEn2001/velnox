@@ -1272,6 +1272,47 @@ paths:
                   role: {type: string}
         '400': {description: Invalid, expired, consumed or invalidated invitation}
         '403': {description: Caller email does not match invitation}
+  /v1/admin/audit/moderation:
+    get:
+      operationId: listModerationHistory
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: action
+          in: query
+          schema:
+            type: string
+            enum: [admin.store_approved, admin.store_rejected, admin.store_suspended, admin.store_reinstated, admin.product_approved, admin.product_rejected]
+        - {name: entity, in: query, schema: {type: string, enum: [store, product]}}
+        - {name: reference, in: query, schema: {type: string, format: uuid}}
+        - {name: cursor, in: query, schema: {type: string, format: uuid}, description: Next page cursor for the same filters}
+      responses:
+        '200':
+          description: Read-only moderation decisions, capped at 25 per page. No actor, reason or payload details.
+          headers:
+            Cache-Control:
+              schema: {type: string, const: 'private, no-store'}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      required: [id, action, entity, reference, createdAt]
+                      properties:
+                        id: {type: string, format: uuid}
+                        action: {type: string}
+                        entity: {type: string, enum: [store, product]}
+                        reference: {type: [string, 'null'], format: uuid}
+                        createdAt: {type: string, format: date-time}
+                  nextCursor: {type: [string, 'null'], format: uuid}
+        '400': {description: Invalid filter or cursor}
+        '401': {description: Authentication required}
+        '403': {description: Requires audit.read and a verified MFA session}
   /v1/admin/stores/review:
     get:
       operationId: listPendingStoreReviews
