@@ -101,6 +101,35 @@ paths:
         '409': {description: Expired quote, revised cart, changed offers, or unavailable product}
         '503': {description: Staging shipping offers are not available}
   /v1/checkout/staging-orders:
+    get:
+      operationId: listOwnStagingOrders
+      description: Newest 25 staging orders belonging to the authenticated buyer. Read-only; no address, payment reference or delivery dispatch. Available in staging even when new test orders are disabled.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Recent test order summaries
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [orderId, status, createdAt, payableSatang]
+                      properties:
+                        orderId: {type: string, format: uuid}
+                        status: {type: string, enum: [unpaid_staging, cancelled, expired, paid_staging]}
+                        createdAt: {type: string, format: date-time}
+                        payableSatang: {type: integer, minimum: 0}
+        '401': {description: Missing or invalid session}
+        '403': {description: Active buyer role required}
+        '503': {description: Staging order history unavailable}
     post:
       operationId: createStagingOrder
       description: Staging and explicitly enabled only. Creates unpaid, unshippable test order records and reserves inventory for five minutes. Replaying the same idempotency key for the same quote returns the same order resource. No payment or booking is sent.

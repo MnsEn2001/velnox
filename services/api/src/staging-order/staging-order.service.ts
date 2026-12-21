@@ -397,6 +397,31 @@ export class StagingOrderService implements OnModuleInit, OnApplicationShutdown 
     return order;
   }
 
+  async list(actor:Actor) {
+    this.assertStaging(false);
+    return this.db.transaction(async client => {
+      await this.authorize(client,actor);
+      const {rows} = await client.query<{
+        orderId:string;
+        status:Status;
+        createdAt:Date;
+        payableSatang:unknown;
+      }>(`SELECT id AS "orderId",status,created_at AS "createdAt",
+           snapshot->'payableSatang' AS "payableSatang"
+        FROM public.staging_order_groups
+        WHERE buyer_id=$1::uuid
+        ORDER BY created_at DESC,id DESC LIMIT 25`, [actor.userId]);
+      return {items:rows.map(row=>{
+        if(typeof row.payableSatang!=="number"||!Number.isSafeInteger(row.payableSatang)||row.payableSatang<0){
+          throw new VelnoxError("INVARIANT_VIOLATION","invalid staging order amount");
+        }
+        // Never return the snapshot, addresses, carrier IDs or payment references.
+        // Read-only: pending or expired holds remain the sweeper's responsibility.
+        return {orderId:row.orderId,status:row.status,createdAt:row.createdAt.toISOString(),payableSatang:row.payableSatang};
+      })};
+    });
+  }
+
   async get(actor:Actor, idInput:unknown) {
     this.assertStaging(false);
     const id=identifier(idInput,"orderId");

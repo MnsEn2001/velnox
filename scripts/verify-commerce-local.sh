@@ -74,9 +74,7 @@ DATABASE_URL="$base/velnox_quotes" pnpm run migrate
 TEST_DATABASE_URL="$base/velnox_quotes" VELNOX_QA_CHECKOUT_BROWSER=1 VELNOX_QA_ORDER_BROWSER=0 node --import tsx scripts/catalog-role-http-smoke.mjs
 
 echo "4/$steps: explicit unpaid staging order, reserve once, cancel and restore stock"
-if [[ "${VELNOX_QA_INQUIRY_BROWSER:-0}" == 1 ]]; then
-  export NEXT_PUBLIC_VELNOX_API_ORIGIN="https://localhost:$VELNOX_QA_CHECKOUT_HTTPS_PORT"
-fi
+export NEXT_PUBLIC_VELNOX_API_ORIGIN="https://localhost:$VELNOX_QA_CHECKOUT_HTTPS_PORT"
 NEXT_PUBLIC_VELNOX_COMMERCE_API_ORIGIN="https://127.0.0.1:$VELNOX_QA_CHECKOUT_HTTPS_PORT" \
 NEXT_PUBLIC_VELNOX_BUYER_ACCOUNT=1 NEXT_PUBLIC_VELNOX_BUYER_INQUIRIES="${VELNOX_QA_INQUIRY_BROWSER:-0}" NEXT_PUBLIC_VELNOX_STAGING_ORDERS=1 pnpm --filter @velnox/storefront-web build
 export NEXT_PUBLIC_VELNOX_API_ORIGIN=https://public-checkout-qa.invalid
@@ -86,6 +84,7 @@ if [[ "${VELNOX_QA_ROLE_BROWSER:-0}" == 1 ]]; then
   echo "5/$steps: Seller submits and Company approves in the browser"
   export VELNOX_QA_HTTPS_PORT="$VELNOX_QA_CHECKOUT_HTTPS_PORT"
   for site in seller-web admin-web; do
+    NEXT_PUBLIC_VELNOX_CENTER_MANAGEMENT=1 NEXT_PUBLIC_VELNOX_SELLER_MANAGEMENT=1 NEXT_PUBLIC_VELNOX_SELLER_INQUIRIES="${VELNOX_QA_INQUIRY_BROWSER:-0}" \
     NEXT_PUBLIC_VELNOX_MANAGEMENT_API_ORIGIN="https://127.0.0.1:$VELNOX_QA_HTTPS_PORT" \
       pnpm --filter "@velnox/$site" build
   done

@@ -1,0 +1,263 @@
+"use client";
+
+import { useRef, useState } from "react";
+import "./seller-workspace.css";
+
+const money = new Intl.NumberFormat("th-TH", {style:"currency",currency:"THB"});
+const uuid = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const categories = {fashion:"แฟชั่น",tech:"เทคโนโลยี",home:"บ้านและไลฟ์สไตล์",beauty:"บิวตี้"};
+const statuses = {draft:"ฉบับร่าง",review:"รอตรวจสอบ",published:"เผยแพร่แล้ว",suspended:"ระงับ"};
+const paths = {
+  storeList: "/v1/seller/stores",
+  products: store => "/v1/seller/stores/"+id(store)+"/products",
+};
+function id(value) {
+  if (typeof value !== "string" || !uuid.test(value)) throw new Error("invalid id");
+  return value;
+}
+function verifiedOrigin(management, catalog) {
+  try {
+    const url = new URL(management);
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/") return null;
+    if (catalog && new URL(catalog).origin === url.origin) return null;
+    return url.origin;
+  } catch {return null;}
+}
+function Icon({kind}) {
+  const shapes={
+    chat:<path d="M4 5h16v11H9l-5 4zM8 9h8M8 12h6"/>,
+    box:<><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="m3 7 9 4 9-4M12 11v10"/></>,
+    shield:<><path d="m12 22 6-4a6 6 0 0 0 3-5V6l-9-4-9 4v7a6 6 0 0 0 3 5z"/><path d="m9 12 2 2 4-4"/></>,
+    logout:<><path d="M11 5H5v14h6m3-4 3-3-3-3m3 3H9"/></>,
+    plus:<path d="M12 5v14M5 12h14"/>,
+    check:<path d="m5 12 4 4 10-10"/>,
+    list:<><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></>,
+    lock:<><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></>,
+  };
+  return <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{shapes[kind]}</svg>;
+}
+function priceSatang(input) {
+  if (!/^(?:0|[1-9]\d{0,7})(?:\.\d{1,2})?$/.test(input)) return null;
+  const [baht, change=""]=input.split(".");
+  const value=Number(baht)*100+Number(change.padEnd(2,"0"));
+  return Number.isSafeInteger(value) && value>0 ? value : null;
+}
+function messageFor(error) {
+  if (error?.status === 401) return "ยืนยันตัวตนไม่สำเร็จหรือเซสชันหมดอายุ";
+  if (error?.status === 403) return "บัญชีนี้ไม่มีสิทธิ์หรือยังไม่ได้ยืนยัน MFA";
+  if (error?.status === 404) return "ไม่พบรายการนี้ หรือระบบจัดการยังไม่พร้อม";
+  if (error?.status === 409) return "สถานะเปลี่ยนไปแล้ว กรุณาโหลดรายการใหม่";
+  if (error?.status === 400) return "ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบแล้วลองใหม่";
+  return "เชื่อมต่อระบบจัดการไม่ได้ กรุณาลองใหม่";
+}
+export default function SellerWorkspace({enabled,inquiriesEnabled,managementOrigin,catalogOrigin}) {
+  const origin=enabled?verifiedOrigin(managementOrigin,catalogOrigin):null;
+  const [view,setView]=useState("shop"), [inbox,setInbox]=useState(null), [thread,setThread]=useState(null);
+  const lock=useRef(false);
+  const inboxPath=()=>"/v1/seller/stores/"+id(storeId)+"/inquiries";
+  const stamp=new Intl.DateTimeFormat("th-TH",{dateStyle:"short",timeStyle:"short",timeZone:"Asia/Bangkok"});
+  function navigate(next) {
+    if(lock.current)return;
+    setView(next);setThread(null);setError("");setNotice("");
+    if(next==="inquiries"&&session&&storeId) reloadInbox();
+    if(next==="shop"&&session&&storeId) reload();
+  }
+  function reloadInbox() {
+    setInbox(null);setThread(null);
+    void run(async()=>setInbox((await api(inboxPath(),{access:session.accessToken})).items));
+  }
+  function readThread(row) {
+    setThread(null);
+    void run(async()=>setThread(await api(inboxPath()+"/"+id(row.id),{access:session.accessToken})));
+  }
+  function reply(event) {
+    event.preventDefault();
+    const form=event.currentTarget,text=String(new FormData(form).get("text")).trim();
+    if(!text){setError("พิมพ์ข้อความก่อนส่ง");return;}
+    void run(async()=>{
+      const result=await api(inboxPath()+"/"+id(thread.thread.id)+"/messages",{method:"POST",access:session.accessToken,body:{text}});
+      setInbox(rows=>[result.thread,...rows.filter(x=>x.id!==result.thread.id)]);
+      setThread(previous=>({thread:result.thread,messages:[...previous.messages,result.message].slice(-100)}));
+      form.reset();setNotice("ส่งข้อความแล้ว");
+    });
+  }
+  const [session,setSession]=useState(null), [challenge,setChallenge]=useState(null);
+  const [busy,setBusy]=useState(false), [error,setError]=useState(""), [notice,setNotice]=useState("");
+  const [stores,setStores]=useState([]), [storeId,setStoreId]=useState("");
+  const [items,setItems]=useState([]),[nextCursor,setNextCursor]=useState(null), [selected,setSelected]=useState(null);
+  async function api(path, options={}) {
+    if(!origin) throw new Error("management unavailable");
+    const {method="GET",body,access}=options;
+    const headers={Accept:"application/json"};
+    if(body!==undefined) headers["Content-Type"]="application/json";
+    if(access) headers.Authorization="Bearer "+access;
+    const response=await fetch(origin+path,{
+      method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:"no-store",redirect:"error",
+      credentials:"omit",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(12000),
+    });
+    if(!response.ok) throw Object.assign(new Error("management request failed"),{status:response.status});
+    return response.json();
+  }
+  function clearData() {
+    setStores([]); setStoreId(""); setItems([]); setNextCursor(null); setSelected(null); setInbox(null); setThread(null); setView("shop");
+  }
+  function usePage(result,append=false) {
+    const rows=Array.isArray(result?.items)?result.items:[];
+    if(append) setItems(previous=>[...previous,...rows]);
+    else setItems(rows);
+    setNextCursor(uuid.test(result?.nextCursor ?? "")?result.nextCursor:null);
+  }
+  async function run(fn,clearOn401=true) {
+    if(lock.current) return;
+    lock.current=true;setBusy(true);setError("");setNotice("");
+    try { await fn(); }
+    catch(error) {
+      if(clearOn401 && error?.status===401) {setSession(null);clearData();}
+      setError(messageFor(error));
+    } finally {lock.current=false;setBusy(false);}
+  }
+  async function acceptTokens(tokens) {
+    if (typeof tokens?.accessToken!=="string"||!tokens.accessToken||typeof tokens.refreshToken!=="string"||!tokens.refreshToken) throw new Error("missing token");
+    setChallenge(null);clearData();setSession(tokens);
+    const result=await api(paths.storeList,{access:tokens.accessToken});
+    setStores(Array.isArray(result?.items)?result.items:[]);
+  }
+  function login(event) {
+    event.preventDefault();
+    const form=event.currentTarget, values=new FormData(form);
+    const email=String(values.get("email")),password=String(values.get("password"));
+    form.reset();
+    void run(async()=>{
+      const answer=await api("/v1/auth/login",{method:"POST",body:{email,password}});
+      if(answer?.mfaRequired===true && typeof answer.challengeToken==="string" && answer.challengeToken) setChallenge(answer.challengeToken);
+      else await acceptTokens(answer);
+    });
+  }
+  function verify(event) {
+    event.preventDefault();
+    const form=event.currentTarget, values=new FormData(form), code=String(values.get("code")).trim();
+    form.reset();
+    void run(async()=>{
+      await acceptTokens(await api("/v1/auth/mfa/verify",{method:"POST",body:{challengeToken:challenge,code}}));
+    },false);
+  }
+  function logout() {
+    void run(async()=>{
+      const refreshToken=session?.refreshToken;
+      setSession(null);setChallenge(null);clearData();
+      if(refreshToken) await api("/v1/auth/logout",{method:"POST",body:{refreshToken}});
+    },false);
+  }
+  function activateStore(next) {
+    if (next===storeId) return;
+    clearProducts();setInbox(null);setThread(null);setStoreId(next);
+    if (next) void run(async()=>{
+      if(view==="inquiries")setInbox((await api("/v1/seller/stores/"+id(next)+"/inquiries",{access:session.accessToken})).items);
+      else usePage(await api(paths.products(next),{access:session.accessToken}));
+    });
+  }
+  function clearProducts(){setItems([]);setNextCursor(null);setSelected(null);}
+  function reload(append=false) {
+    const path=paths.products(storeId);
+    void run(async()=>usePage(await api(path+(append&&nextCursor?"?cursor="+encodeURIComponent(nextCursor):""),{access:session.accessToken}),append));
+  }
+  function createDraft(event) {
+    event.preventDefault();
+    const form=event.currentTarget,f=new FormData(form),satang=priceSatang(String(f.get("price"))),stock=String(f.get("stock"));
+    if(satang===null || !/^\d{1,7}$/.test(stock) || Number(stock)>1_000_000) {setError("ราคาเป็นบาทไม่เกิน 2 ตำแหน่ง และจำนวนต้องเป็นจำนวนเต็ม 0–1,000,000");return;}
+    const sku=String(f.get("sku")).trim().toUpperCase();
+    if(!/^[A-Z0-9][A-Z0-9._-]{0,63}$/.test(sku)) {setError("รหัสสินค้าต้องเริ่มด้วย A–Z หรือ 0–9 และใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข จุด ขีดกลาง หรือขีดล่าง");return;}
+    const body={title:String(f.get("title")).trim(),description:String(f.get("description")).trim(),category:String(f.get("category")),variants:[{sku,priceSatang:satang,stock:Number(stock)}]};
+    void run(async()=>{
+      const newDraft=await api(paths.products(storeId),{method:"POST",access:session.accessToken,body});
+      setItems(previous=>[newDraft,...previous.filter(x=>x.id!==newDraft.id)]);setSelected(null);
+      form.reset();setNotice("บันทึกฉบับร่างแล้ว ยังไม่แสดงในหน้าร้าน");
+    });
+  }
+  function open(row) {
+    setSelected(null);
+    const path=paths.products(storeId)+"/"+id(row.id);
+    void run(async()=>setSelected(await api(path,{access:session.accessToken})));
+  }
+  function submitDraft() {
+    if(!selected || selected.status!=="draft")return;
+    void run(async()=>{
+      const changed=await api(paths.products(storeId)+"/"+id(selected.id)+"/submit",{method:"POST",access:session.accessToken});
+      setItems(rows=>rows.map(row=>row.id===changed.id?changed:row));
+      setSelected({...selected,...changed});setNotice("ส่งให้ VelCenter ตรวจแล้ว ยังไม่เผยแพร่");
+    });
+  }
+  const brand="VelSeller";
+  const tabs=[["shop","ร้านและสินค้า","box"],...(inquiriesEnabled?[["inquiries","ข้อความลูกค้า","chat"]]:[]),["account","บัญชี","shield"]];
+  return <div className="mg-shell">
+    <header className="mg-header"><div>
+      <div className="mg-brand"><span className="mg-mark"><Icon kind="box"/></span><span><strong>{brand}</strong><small>Velnox Workplace</small></span></div>
+      {session&&<button type="button" className="mg-secondary" onClick={logout} disabled={busy}><Icon kind="logout"/>ออกจากระบบ</button>}
+    </div></header>
+    <main>
+      <div className="mg-heading seller-heading"><span>VELNOX WORKPLACE</span><h1>{view==="inquiries"?"ข้อความลูกค้า":view==="account"?"บัญชีร้านค้า":"จัดการหน้าร้าน"}</h1><p>พื้นที่ทำงานของร้านค้า Velnox สำหรับจัดการสินค้าและพูดคุยกับผู้ซื้อ</p></div>
+      {error&&<div role="alert" className="mg-error">{error}</div>}
+      {notice&&<div role="status" className="mg-notice"><Icon kind="check"/>{notice}</div>}
+      {!origin?<section className="mg-card mg-unconfigured"><Icon kind="lock"/><h2>ยังไม่เชื่อมต่อระบบจัดการ</h2><p>หน้านี้จะไม่รับข้อมูลเข้าสู่ระบบจนกว่าจะตั้งค่า API สำหรับระบบจัดการผ่าน HTTPS แยกจากหน้าร้าน</p></section>:
+       !session?<section className="mg-card mg-login">
+        <div className="mg-section-head"><Icon kind={challenge?"shield":"lock"}/><h2>{challenge?"ยืนยันตัวตนอีกขั้น":"เข้าสู่ระบบ"}</h2></div>
+        {challenge?<form onSubmit={verify}>
+          <label>รหัสจากแอปยืนยันตัวตน<input name="code" autoComplete="one-time-code" required minLength={6} maxLength={64}/></label>
+          <button disabled={busy}>ยืนยันรหัส</button>
+          <button type="button" className="mg-secondary" disabled={busy} onClick={()=>{setChallenge(null);setError("");}}>กลับไปเข้าสู่ระบบ</button>
+        </form>:<form onSubmit={login}>
+          <label>อีเมล<input name="email" type="email" autoComplete="username" required maxLength={254}/></label>
+          <label>รหัสผ่าน<input name="password" type="password" autoComplete="current-password" required maxLength={128}/></label>
+          <button disabled={busy}>เข้าสู่ระบบ</button>
+        </form>}
+      </section>:
+      <>
+      <nav className="seller-tabs" aria-label="เมนูผู้ขาย">{tabs.map(([key,label,icon])=><button key={key} type="button" aria-current={view===key?"page":undefined} onClick={()=>navigate(key)} disabled={busy}><Icon kind={icon}/>{label}</button>)}</nav>
+      {view==="account"?<section className="mg-card"><h2>บัญชีร้านค้า</h2><p>ร้านค้าที่บัญชีนี้มีสิทธิ์จัดการจะแสดงในตัวเลือกร้านค้า ไม่เก็บเซสชันในเบราว์เซอร์หลังรีเฟรชหน้า</p><button type="button" onClick={logout} disabled={busy}>ออกจากระบบ</button></section>:<section className="mg-card">
+        <div className="mg-section-head"><Icon kind="box"/><h2>ร้านค้าของคุณ</h2></div>
+        <label>เลือกร้านค้า<select value={storeId} onChange={event=>activateStore(event.target.value)} disabled={busy}>
+          <option value="">เลือกร้านค้า</option>{stores.filter(store=>uuid.test(store.id)).map(store=><option key={store.id} value={store.id}>{store.name}{store.status!=="approved"?" (ยังไม่อนุมัติ)":""}</option>)}
+        </select></label>
+        {!stores.length&&<p>ยังไม่มีร้านค้าในบัญชีนี้</p>}
+      </section>}
+      {storeId&&view==="inquiries"&&inquiriesEnabled&&<div className="mg-grid">
+        <section className="mg-card">
+          <div className="mg-section-head mg-distribute"><div><Icon kind="chat"/><h2>กล่องข้อความ</h2></div><button type="button" className="mg-secondary" disabled={busy} onClick={reloadInbox}>โหลดข้อความใหม่</button></div>
+          {inbox?.length===0&&<p>ยังไม่มีคำถามเกี่ยวกับสินค้าของร้านนี้</p>}
+          {inbox?.length>0&&<ul className="mg-list">{inbox.map(row=><li key={row.id}><button type="button" className="mg-item" aria-pressed={thread?.thread.id===row.id} onClick={()=>readThread(row)} disabled={busy}><span><strong>{row.productTitle}</strong><small>{stamp.format(new Date(row.updatedAt))}</small></span></button></li>)}</ul>}
+        </section>
+        {thread&&<section className="mg-card"><h2>{thread.thread.productTitle}</h2>
+          <ol className="seller-messages">{thread.messages.map(m=><li key={m.id} data-sender={m.sender}><strong>{m.sender==="seller"?"ร้านค้า":"ลูกค้า"}</strong><p>{m.text}</p></li>)}</ol>
+          <form onSubmit={reply} key={thread.thread.id}><label>ข้อความตอบกลับ<textarea name="text" rows={3} required maxLength={1000}/></label><button disabled={busy}>ส่งข้อความ</button></form>
+        </section>}
+      </div>}
+      {view==="shop"&&storeId&&<div className="mg-grid">
+        <section className="mg-card">
+          <div className="mg-section-head mg-distribute"><div><Icon kind="list"/><h2>รายการสินค้า</h2></div><button type="button" className="mg-secondary" onClick={()=>reload()} disabled={busy}>โหลดใหม่</button></div>
+          {!items.length&&<p>ยังไม่มีรายการสินค้า</p>}
+          <ul className="mg-list">{items.filter(item=>uuid.test(item.id)).map(item=><li key={item.id}>
+            <button className="mg-item" type="button" onClick={()=>open(item)} disabled={busy} aria-pressed={selected?.id===item.id}><span><strong>{item.title}</strong><small>{categories[item.category]||item.category}</small></span><span className="mg-badge">{statuses[item.status]||"ไม่ทราบสถานะ"}</span></button>
+          </li>)}</ul>
+          {nextCursor&&<button type="button" className="mg-secondary" disabled={busy} onClick={()=>reload(true)}>ดูเพิ่ม</button>}
+        </section>
+        {selected?<section className="mg-card">
+          <div className="mg-section-head"><Icon kind="box"/><h2>{selected.title}</h2></div>
+          <p>{selected.description||"ยังไม่มีรายละเอียด"}</p><dl className="mg-variants">{selected.variants?.map(v=><div key={v.id}><dt>{v.sku}</dt><dd>{money.format(v.priceSatang/100)} · คงเหลือ {v.stock}</dd></div>)}</dl>
+            <div className="mg-actions">{selected.status==="draft"&&<button type="button" disabled={busy} onClick={submitDraft}>ส่งตรวจสอบ</button>}<button type="button" className="mg-secondary" disabled={busy} onClick={()=>setSelected(null)}>กลับไปสร้างฉบับร่าง</button></div>
+        </section>: stores.find(s=>s.id===storeId)?.status==="approved"?<section className="mg-card">
+          <div className="mg-section-head"><Icon kind="plus"/><h2>สร้างฉบับร่าง</h2></div>
+          <form onSubmit={createDraft} key={storeId}>
+            <label>ชื่อสินค้า<input name="title" required maxLength={120}/></label>
+            <label>รายละเอียด<textarea name="description" rows={3} maxLength={5000}/></label>
+            <label>หมวดหมู่<select name="category" required defaultValue=""><option value="">เลือกหมวด</option>{Object.entries(categories).map(([key, label])=><option key={key} value={key}>{label}</option>)}</select></label>
+            <label>รหัสสินค้า (SKU)<input name="sku" required maxLength={64}/></label>
+            <div className="mg-fields"><label>ราคา (บาท)<input name="price" required inputMode="decimal" placeholder="199.00" maxLength={11}/></label><label>จำนวนคงเหลือ<input name="stock" inputMode="numeric" required maxLength={7}/></label></div>
+            <button disabled={busy}>บันทึกฉบับร่าง</button>
+          </form>
+        </section>:null}
+      </div>}
+      </>}
+      {busy&&<p role="status" className="mg-loading">กำลังดำเนินการ…</p>}
+    </main>
+  </div>;
+}

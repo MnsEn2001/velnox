@@ -17,6 +17,7 @@ if (process.env.VELNOX_QA_DISPOSABLE_DB !== "1" || !pgUrl || pgUrl.hostname !== 
   process.exit(2);
 }
 const inquiryBrowserQA = process.env.VELNOX_QA_INQUIRY_BROWSER === "1";
+const roleInquiryQA=inquiryBrowserQA&&process.env.VELNOX_QA_BROWSER==="1";
 const orderBrowserQA = process.env.VELNOX_QA_ORDER_BROWSER === "1";
 const checkoutBrowserQA = process.env.VELNOX_QA_CHECKOUT_BROWSER === "1" || orderBrowserQA;
 const orderQa = process.env.VELNOX_QA_STAGING_ORDER === "1" || orderBrowserQA;
@@ -39,7 +40,7 @@ const token = randomUUID();
 const nest = spawn(process.execPath, ["services/api/dist/services/api/src/main.js"], {
   stdio:"ignore",
   // Do not inherit non-test DB settings or provider credentials.
-  env:{PATH:process.env.PATH, INQUIRIES_STAGING:inquiryBrowserQA&&orderBrowserQA?"1":undefined, APP_ENV:checkoutQa ? "staging" : "development", CHECKOUT_STAGING_SHIPPING_OFFERS:checkoutQa ? checkoutRates : undefined, CHECKOUT_STAGING_ORDERS:orderQa ? "1" : undefined, DATABASE_URL_POOLED:pgUrl.toString(),
+  env:{PATH:process.env.PATH, INQUIRIES_STAGING:inquiryBrowserQA&&(orderBrowserQA||roleInquiryQA)?"1":undefined, APP_ENV:(checkoutQa||roleInquiryQA) ? "staging" : "development", CHECKOUT_STAGING_SHIPPING_OFFERS:checkoutQa ? checkoutRates : undefined, CHECKOUT_STAGING_ORDERS:orderQa ? "1" : undefined, DATABASE_URL_POOLED:pgUrl.toString(),
     PORT:String(nestPort), GATEWAY_SERVICE_TOKEN:token, JWT_SECRET:randomBytes(32).toString("hex"),
     MFA_ENCRYPTION_KEY:randomBytes(32).toString("hex")},
 });
@@ -300,6 +301,18 @@ try {
     const { runRoleBrowser } = await import("./catalog-role-browser-qa.mjs");
     await runRoleBrowser({
       origin, token, seller, moderator, storeId:ownStore.id, recoveryCode:enrollment.recoveryCodes[1],
+      inquiry:roleInquiryQA?{
+        start:async(title,text)=>{
+          const {items}=await json("GET",catalog+"?q="+encodeURIComponent(title),200);
+          assert.equal(items.length,1);
+          return (await json("POST","/v1/buyer/inquiries",201,{...buyerAuth,body:{productId:items[0].id,text}})).thread.id;
+        },
+        assertReply:async(threadId,expected)=>{
+          const {messages}=await json("GET","/v1/buyer/inquiries/"+threadId,200,buyerAuth);
+          assert.equal(messages.at(-1)?.sender,"seller");
+          assert.equal(messages.at(-1)?.text,expected);
+        },
+      }:null,
       assertPublic:async (title,visible)=>{
         const response=await json("GET",catalog+"?q="+encodeURIComponent(title),200);
         assert.equal(response.items.length,visible?1:0);

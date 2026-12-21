@@ -1,4 +1,4 @@
-const SCREENS = new Set(["market", "messages", "cart", "profile", "saved", "settings"]);
+const SCREENS = new Set(["market", "messages", "cart", "profile", "orders", "saved", "settings"]);
 const ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const KEY = "velshop:workspace:v1";
 export const EMPTY_WORKSPACE = { cart: [], saved: [], activity: [], compact: false };

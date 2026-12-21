@@ -64,6 +64,12 @@ describe("staging-only persisted unpaid order",()=>{
     if (result.status!=="fulfilled") throw new Error("unexpected test outcome");
     const order=result.value;
     expect(order).toMatchObject({status:"unpaid_staging",payableSatang:11500});
+    const buyerOrders=await orders.list(winner);
+    expect(buyerOrders.items).toEqual([{orderId:order.orderId,status:"unpaid_staging",payableSatang:11500,createdAt:expect.any(String)}]);
+    expect(await orders.list(other)).toEqual({items:[]});
+    await expect(orders.list(seller)).rejects.toMatchObject({code:"FORBIDDEN"});
+    await expect(make("production").orders.list(winner)).rejects.toMatchObject({code:"DEPENDENCY_UNAVAILABLE"});
+    expect(await make("staging","0",null).orders.list(winner)).toEqual(buyerOrders);
     const fresh=make();
     expect(await fresh.orders.create(winner,input)).toEqual(order);
     await expect(orders.create(winner,{...input,quoteId:randomUUID()})).rejects.toMatchObject({code:"IDEMPOTENCY_MISMATCH"});
@@ -89,6 +95,8 @@ describe("staging-only persisted unpaid order",()=>{
     const rows=(await ctx.db.query("SELECT sum(total_satang)::int AS total,count(*)::int AS count FROM orders WHERE staging_group_id=$1",[order.orderId])).rows;
     expect(rows[0]).toEqual({total:64000,count:2});
     await ctx.db.query("UPDATE staging_order_groups SET created_at=now()-interval '10 minutes', reservation_expires_at=now()-interval '1 minute' WHERE id=$1",[order.orderId]);
+    expect((await orders.list(one)).items.find(x=>x.orderId===order.orderId)).toMatchObject({orderId:order.orderId,status:"unpaid_staging"});
+    expect(await stock()).toEqual({stock:1,reserved:1});
     const sweeps = await Promise.all([orders.releaseExpired(),orders.releaseExpired()]);
     expect(sweeps.reduce((a,b)=>a+b,0)).toBe(1);
     expect(await orders.get(one,order.orderId)).toMatchObject({status:"expired"});

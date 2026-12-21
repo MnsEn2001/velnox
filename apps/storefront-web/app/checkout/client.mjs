@@ -111,6 +111,7 @@ export function makeCheckoutClient(origin, catalog, fetcher=fetch){
       if(!UUID.test(quoteId))throw new CheckoutError(400);
       return send("/v1/checkout/staging-orders",{method:"POST",token,body:{quoteId,idempotencyKey:quoteId}});
     },
+    orders:(token)=>send("/v1/checkout/staging-orders",{token}),
     orderStatus:(token,id)=>{
       if(!UUID.test(id))throw new CheckoutError(400);
       return send("/v1/checkout/staging-orders/"+id,{token});

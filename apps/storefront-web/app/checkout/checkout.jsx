@@ -76,6 +76,7 @@ export default function Checkout({origin,catalog,stagingOrders=false}){
     <main>
       <div className="intro"><Link href="/">กลับหน้าร้าน</Link><h1>ตะกร้าและการจัดส่ง</h1><p>บันทึกตัวเลือกขนส่งและยอดจ่ายในสภาพแวดล้อมทดสอบ ไม่เก็บเงินจริงหรือส่งสินค้า</p></div>
       {error&&<p className="notice danger" role="alert">{error}</p>}
+      {configured&&stagingOrders&&useSavedAddresses&&<p><Link href="/?tab=orders">ดูประวัติคำสั่งซื้อทดสอบ</Link></p>}
       {configured&&process.env.NEXT_PUBLIC_VELNOX_BUYER_ACCOUNT==="1"&&<p><Link href="/account">สมัครสมาชิกหรือจัดการบัญชี</Link></p>}
       {!configured ? <section className="card"><h2>ยังไม่เชื่อมต่อระบบตะกร้าบัญชี</h2><p>หน้านี้จะไม่รับข้อมูลเข้าสู่ระบบจนกว่าจะมี API จัดการคำสั่งซื้อผ่าน HTTPS แยกจาก API แค็ตตาล็อก</p></section> :
       !session ? <section className="card signin">

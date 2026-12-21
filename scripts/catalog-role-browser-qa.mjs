@@ -32,7 +32,7 @@ async function site(folder) {
   return {server:s,origin:"http://127.0.0.1:"+await listen(s)};
 }
 
-export async function runRoleBrowser({ origin,token,seller,moderator,storeId,recoveryCode,assertPublic }) {
+export async function runRoleBrowser({ origin,token,seller,moderator,storeId,recoveryCode,assertPublic,inquiry }) {
   const port=Number(process.env.VELNOX_QA_HTTPS_PORT || "18449");
   const sellerDir=process.env.VELNOX_QA_SELLER_OUT || "apps/seller-web/out";
   const adminDir=process.env.VELNOX_QA_ADMIN_OUT || "apps/admin-web/out";
@@ -48,7 +48,7 @@ export async function runRoleBrowser({ origin,token,seller,moderator,storeId,rec
     sites.push(await site(sellerDir));
     sites.push(await site(adminDir));
     const [sellerSite,adminSite]=sites;
-    const handler=createHandler({APP_ENV:"development",ORIGIN_URL:origin,GATEWAY_SERVICE_TOKEN:token,ALLOWED_ORIGINS:sites.map(x=>x.origin).join(",")});
+    const handler=createHandler({APP_ENV:inquiry?"staging":"development",ORIGIN_URL:origin,GATEWAY_SERVICE_TOKEN:token,ALLOWED_ORIGINS:sites.map(x=>x.origin).join(",")});
     proxy=httpsServer({key,cert},async(req,res)=>{
       try {
         const chunks=[];
@@ -120,6 +120,25 @@ export async function runRoleBrowser({ origin,token,seller,moderator,storeId,rec
       points=2;
       await page.reload();
       await page.getByRole("heading",{name:"เข้าสู่ระบบ"}).waitFor();
+      if(inquiry){
+        const ask="สอบถามสินค้าที่เพิ่งเผยแพร่", reply="ร้านค้ายืนยันว่ามีสินค้า";
+        const threadId=await inquiry.start(title,ask);
+        await page.goto(sellerSite.origin);
+        await login(seller.credentials);
+        await page.getByLabel("เลือกร้านค้า").selectOption(storeId);
+        await page.getByRole("button",{name:"ข้อความลูกค้า",exact:true}).click();
+        await page.getByRole("heading",{name:"กล่องข้อความ",exact:true}).waitFor();
+        await page.getByRole("button",{name:new RegExp(title)}).click();
+        await page.getByText(ask,{exact:true}).waitFor();
+        await page.getByLabel("ข้อความตอบกลับ").fill(reply);
+        await page.getByRole("button",{name:"ส่งข้อความ",exact:true}).click();
+        await page.getByText("ส่งข้อความแล้ว",{exact:true}).waitFor();
+        await page.getByText(reply,{exact:true}).waitFor();
+        await noTokenStorage();
+        await widths("Seller inbox");
+        await inquiry.assertReply(threadId,reply);
+        console.log("PASS VelSeller browser replies to a real private inquiry and VelShop buyer API sees persisted reply");
+      }
       console.log("PASS real Seller browser create/submit and Company browser MFA/review/approve on HTTPS, 390/768/1440px, no stored tokens; public API visibility matched");
     } catch {
       // Playwright errors can include filled input values. Never print traces or their raw errors.

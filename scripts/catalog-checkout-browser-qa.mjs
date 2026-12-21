@@ -294,6 +294,18 @@ export async function runCheckoutBrowser({origin,token,buyer,variantId,title,ass
     await assertOrder(order.orderId,"cancelled");
     assert.equal(commerceCalls.filter(path=>path===orderRoute).length,1,"one browser create request");
     assert.equal(commerceCalls.some(path=>/(stripe|payment|provider)/i.test(path)),false);
+    step="buyer sees cancelled test order in actual history";
+    const historyRoute="/v1/checkout/staging-orders";
+    const historyResponse=page.waitForResponse(r=>fromApi(r)&&r.url().endsWith(historyRoute)&&r.request().method()==="GET");
+    await page.getByRole("link",{name:"ดูประวัติคำสั่งซื้อทดสอบ",exact:true}).click();
+    const history=await historyResponse;
+    assert.equal(history.status(),200);
+    assert.match(history.headers()["cache-control"],/no-store/);
+    assert.deepEqual((await history.json()).items.map(x=>[x.orderId,x.status]),[[order.orderId,"cancelled"]]);
+    const historyList=page.getByRole("list",{name:"รายการคำสั่งซื้อทดสอบ"});
+    await historyList.getByText("ยกเลิกแล้ว",{exact:true}).waitFor();
+    await historyList.getByText("เลขที่คำสั่งซื้อ "+order.orderId,{exact:true}).waitFor();
+    console.log("PASS buyer sees own cancelled test order in real browser history");
     if(inquiry) {
       step="private buyer inquiry login";
       await page.goto(web+"/account");
@@ -328,7 +340,7 @@ export async function runCheckoutBrowser({origin,token,buyer,variantId,title,ass
       assert.equal(await page.evaluate(text=>JSON.stringify(localStorage).includes(text),asked),false);
       console.log("PASS real browser buyer inquiry, authenticated seller reply, retrieval, widths 320/390/1440 and no message in localStorage");
     }
-    assert.equal(allCalls.every(x=>x===web||x==="https://127.0.0.1:"+port||(inquiry&&x==="https://localhost:"+port)),true,"no external provider requests");
+    assert.equal(allCalls.every(x=>x===web||x==="https://127.0.0.1:"+port||x==="https://localhost:"+port),true,"no external provider requests");
     console.log("PASS one real UI-created unpaid staging order, fresh status GET, cancel + reservation released, no payment/provider calls");
   } catch {
     throw new Error("checkout browser failed: "+step);

@@ -128,3 +128,7 @@
   .legacy-shop .shop-nav a:hover,.legacy-shop .shop-nav [aria-current=page]{color:#082d23}
 }
 .legacy-shop header .cart .line-icon{stroke-width:1.9}
+.legacy-shop .order-history>li{display:flex;align-items:start;justify-content:space-between;gap:9px;padding:12px 0}
+.legacy-shop .order-history>li>div{min-width:0}
+.legacy-shop .order-history :is(time,small){display:block;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}
+.legacy-shop .order-history b{color:var(--price-ink);flex:none;line-height:1.3}

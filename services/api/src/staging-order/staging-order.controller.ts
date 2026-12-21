@@ -13,6 +13,11 @@ export class StagingOrderController {
   create(@CurrentActor() actor:Actor, @Body() body:unknown) {
     return this.orders.create(actor,body);
   }
+  @Get()
+  @Header("Cache-Control","private, no-store")
+  list(@CurrentActor() actor:Actor) {
+    return this.orders.list(actor);
+  }
   @Get(":orderId")
   @Header("Cache-Control","private, no-store")
   get(@CurrentActor() actor:Actor,@Param("orderId") id:string) {
