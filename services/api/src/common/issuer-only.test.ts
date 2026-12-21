@@ -42,6 +42,6 @@ describe("private staging issuer", () => {
       ["POST", "/v1/auth/reset-password"],
       ["GET", "/v1/catalog/products"],
       ["POST", "/v1/admin/catalog/review"],
-    ]) expect(permitsIssuerAuthRequest(method, url)).toBe(false);
+    ] as const) expect(permitsIssuerAuthRequest(method, url)).toBe(false);
   });
 });
