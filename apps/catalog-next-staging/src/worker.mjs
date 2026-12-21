@@ -10,7 +10,7 @@ const images=new Map([
 ]);
 const knownImages=new Set(images.values());
 const prefix="/demo/";
-export function createHandler(readRows=query) {
+export function createHandler(readRows=query,{role="velnox_catalog_next_ro",objectPrefix="catalog/demo/",syntheticOnly=false,service}={}) {
   return async function fetch(request,env) {
     const origin=request.headers.get("origin");
     const allowed=origin!==null&&origin===env.CATALOG_ORIGINS;
@@ -18,7 +18,7 @@ export function createHandler(readRows=query) {
       ...(allowed?{"access-control-allow-origin":origin}:{})};
     const json=(status,body)=>Response.json(body,{status,headers});
     const url=new URL(request.url);
-    if(env.APP_ENV!=="staging"||url.origin!==env.CATALOG_BASE_URL||env.CATALOG_ROLE!=="velnox_catalog_next_ro")
+    if(env.APP_ENV!=="staging"||url.origin!==env.CATALOG_BASE_URL||env.CATALOG_ROLE!==role)
       return json(503,{code:"DEPENDENCY_UNAVAILABLE"});
     if(origin!==null&&!allowed)return json(403,{code:"FORBIDDEN"});
     if(request.method!=="GET"&&request.method!=="OPTIONS")return json(405,{code:"METHOD_NOT_ALLOWED"});
@@ -26,13 +26,15 @@ export function createHandler(readRows=query) {
       const file=url.pathname.slice(prefix.length);
       if(!knownImages.has(file)||request.method!=="GET"||url.search)return json(404,{code:"NOT_FOUND"});
       try {
-        const object=await env.CATALOG_DEMO_ASSETS.get("catalog/demo/"+file);
+        const object=await env.CATALOG_DEMO_ASSETS.get(objectPrefix+file);
         if(!object)return json(404,{code:"NOT_FOUND"});
         return new Response(object.body,{headers:{...headers,"content-type":"image/png","cache-control":"public, max-age=300"}});
       }catch{return json(503,{code:"DEPENDENCY_UNAVAILABLE"});}
     }
+    if(service&&url.pathname==="/health"&&request.method==="GET")return json(200,{status:"ok",service,mode:"catalog-only"});
     const catalog=handler(async (cfg,sql,params)=>(await readRows(cfg,sql,params)).map(row=>{
       const asset=images.get(row.id);
+      if(syntheticOnly&&!asset)throw new Error("unexpected catalog fixture");
       return {...row,image_url:asset?env.CATALOG_BASE_URL+prefix+asset:null};
     }));
     const upstream=await catalog(request,env);

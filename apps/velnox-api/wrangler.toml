@@ -1,0 +1,17 @@
+name = "velnox-api"
+main = "src/worker.mjs"
+compatibility_date = "2026-12-20"
+workers_dev = true
+preview_urls = false
+
+[vars]
+APP_ENV = "staging"
+CATALOG_ROLE = "velnox_catalog_main_ro"
+CATALOG_ORIGINS = "https://velshop.pages.dev"
+CATALOG_BASE_URL = "https://velnox-api.ma0979354966-js91934.workers.dev"
+
+[[r2_buckets]]
+binding = "CATALOG_DEMO_ASSETS"
+bucket_name = "velnox-storage"
+
+# Set NEON_READONLY_URL via Worker Secrets. Only allow the synthetic staging view.

@@ -16,7 +16,7 @@ function imageUrl(value) {
 const map = x => ({id:x.id,title:x.title,description:x.description,category:x.category,imageUrl:imageUrl(x.image_url),storeId:x.store_id,storeName:x.store_name,priceSatang:satang(x.price_satang),available:x.available===true});
 export async function query(env, query, params) {
   const conn = new URL(env.NEON_READONLY_URL);
-  if (conn.protocol !== 'postgresql:' || !conn.hostname.endsWith('.neon.tech') || conn.username !== (env.CATALOG_ROLE === 'velnox_catalog_next_ro' ? 'velnox_catalog_next_ro' : 'velnox_catalog_ro') || conn.pathname !== '/velnox') throw new Error('invalid db target');
+  if (conn.protocol !== 'postgresql:' || !conn.hostname.endsWith('.neon.tech') || conn.username !== (new Set(['velnox_catalog_next_ro','velnox_catalog_main_ro']).has(env.CATALOG_ROLE) ? env.CATALOG_ROLE : 'velnox_catalog_ro') || conn.pathname !== '/velnox') throw new Error('invalid db target');
   const abort = new AbortController();
   const deadline = setTimeout(() => abort.abort(), 8000);
   const result = await fetch('https://'+conn.hostname+'/sql', {
