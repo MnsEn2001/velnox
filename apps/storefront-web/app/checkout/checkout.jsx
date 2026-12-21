@@ -2,7 +2,7 @@
 import Link from "next/link";
 import {useBuyerSession} from "../buyer-session.jsx";
 import {useEffect,useMemo,useState} from "react";
-import {commerceOrigin,initialVariant,makeCheckoutClient,shipmentSelections} from "./client.mjs";
+import {commerceOrigin,initialVariant,makeCheckoutClient,shipmentSelections,confirmedShipmentOffers} from "./client.mjs";
 import "./checkout.css";
 const fmt = new Intl.NumberFormat("th-TH",{style:"currency",currency:"THB",minimumFractionDigits:0,maximumFractionDigits:2});
 const money = satang => Number.isSafeInteger(satang) ? fmt.format(satang/100) : "ไม่พร้อมคำนวณ";
@@ -62,6 +62,15 @@ export default function Checkout({origin,catalog,stagingOrders=false}){
   }
   const canQuote=cart?.items?.length>0&&!cart.hasUnavailableItems&&Number.isSafeInteger(cart.subtotalSatang);
   const selections=quote?shipmentSelections(quote,choices):null;
+  const storeName=(id)=>cart?.items?.find(x=>x.storeId===id)?.storeName??"ร้านค้า";
+  async function confirmSelection(){
+    setReceipt(null);
+    if(!quote||!selections)return;
+    const selected=await api.select(session.accessToken,quote.quoteId,selections);
+    const confirmed=confirmedShipmentOffers(quote,selected,selections);
+    if(!confirmed)throw new Error("ยืนยันยอดไม่ได้ กรุณาขอราคาจัดส่งใหม่");
+    setReceipt({...selected,confirmed});
+  }
   return <div className="checkout-shell">
     <header><Link href="/" aria-label="กลับหน้าหลัก VelShop"><img src="/velnox.svg" alt="Velnox"/></Link><span>สภาพแวดล้อมทดสอบ</span></header>
     <main>
@@ -117,16 +126,20 @@ export default function Checkout({origin,catalog,stagingOrders=false}){
             </section>
             {quote&&<section className="card">
               <h2>ผู้ซื้อเลือกขนส่ง</h2>{quote.destination&&<p>รหัสไปรษณีย์ปลายทาง <strong>{quote.destination.postalCode}</strong></p>}<p>เลือกหนึ่งบริการต่อพัสดุ เมื่อเปลี่ยนตัวเลือกต้องยืนยันยอดอีกครั้ง</p>
-              {quote.shipments.map((group,i)=><fieldset key={group.storeId}><legend>พัสดุ {i+1} · {cart?.items?.find(x=>x.storeId===group.storeId)?.storeName??"ร้านค้า"}</legend>
+              {quote.shipments.map((group,i)=><fieldset key={group.storeId}><legend>พัสดุ {i+1} · {storeName(group.storeId)}</legend>
                 {group.offers.map(o=><label className="offer" key={o.offerId}><input type="radio" disabled={working} checked={choices[group.storeId]===o.offerId} onChange={()=>{setChoices(x=>({...x,[group.storeId]:o.offerId}));setReceipt(null);}} name={"carrier-"+group.storeId}/><span><strong>{o.carrierName}</strong><small>{o.serviceName}</small></span><b>{money(o.priceSatang)}</b></label>)}
               </fieldset>)}
-              <button disabled={working||!selections} onClick={()=>void action(async()=>{setReceipt(await api.select(session.accessToken,quote.quoteId,selections));},{resetQuoteOnConflict:true})}>ยืนยันตัวเลือกและตรวจยอด</button>
+              <button disabled={working||!selections} onClick={()=>void action(confirmSelection,{resetQuoteOnConflict:true})}>ยืนยันตัวเลือกและตรวจยอด</button>
             </section>}
           </div>
           <aside className="card amount">
             <h2>สรุปยอด</h2><p><span>ยอดสินค้า</span><b>{money(cart?.subtotalSatang)}</b></p>
-            {receipt&&<><p><span>ค่าจัดส่ง</span><b>{money(receipt.shippingSatang)}</b></p>
-            {receipt.platformRoundingDiscountSatang>0&&<p><span>ส่วนลดปัดเศษ</span><b>−{money(receipt.platformRoundingDiscountSatang)}</b></p>}
+            {receipt&&<>
+            <ul className="confirmed-shipping" aria-label="ขนส่งที่ยืนยันแยกตามพัสดุ">{receipt.confirmed.map(({storeId,offer},i)=><li key={storeId}>
+              <div><strong>พัสดุ {i+1} · {storeName(storeId)}</strong><span>{offer.carrierName} · {offer.serviceName}</span></div><b>{money(offer.priceSatang)}</b>
+            </li>)}</ul>
+            <p><span>ค่าจัดส่งรวม</span><b>{money(receipt.shippingSatang)}</b></p>
+            {receipt.platformRoundingDiscountSatang>0&&<p><span>ส่วนลดปัดเศษจาก Velnox</span><b>−{money(receipt.platformRoundingDiscountSatang)}</b></p>}
             <div className="pay" role="status"><span>ยอดที่ยืนยันได้</span><strong>{money(receipt.payableSatang)}</strong></div>
             <p className="notice">บันทึกตัวเลือกแล้ว ยังไม่ได้ตัดเงิน</p>
             {stagingOrders&&!order&&<button disabled={working} onClick={()=>void action(async()=>{

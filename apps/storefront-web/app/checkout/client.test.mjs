@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { commerceOrigin,initialVariant,makeCheckoutClient,shipmentSelections } from "./client.mjs";
+import { commerceOrigin,initialVariant,makeCheckoutClient,shipmentSelections,confirmedShipmentOffers } from "./client.mjs";
 const A="90000000-0000-4000-8000-000000000001",B="90000000-0000-4000-8000-000000000002",Q="90000000-0000-4000-8000-000000000003";
 test("rejects non-HTTPS, URL credentials, paths, and the read-only catalog origin",()=>{
   assert.equal(commerceOrigin("http://fixture.test"),null);
@@ -43,4 +43,17 @@ test("same quote replays the same staging-order idempotency key without any paym
     {url:"https://write.fixture.test/v1/checkout/staging-orders",body:{quoteId:Q,idempotencyKey:Q}},
     {url:"https://write.fixture.test/v1/checkout/staging-orders",body:{quoteId:Q,idempotencyKey:Q}}
   ]);
+});
+
+test("shows only server-confirmed separate shipment charges and the whole-baht total",()=>{
+  const a={offerId:"ground",priceSatang:1525,carrierName:"Carrier A",serviceName:"Ground"};
+  const b={offerId:"express",priceSatang:2576,carrierName:"Carrier B",serviceName:"Express"};
+  const quote={quoteId:Q,subtotalSatang:79903,shipments:[{storeId:A,offers:[a,b]},{storeId:B,offers:[a,b]}]};
+  const choices=[{storeId:A,offerId:a.offerId},{storeId:B,offerId:b.offerId}];
+  const confirmed={quoteId:Q,status:"selected",currency:"THB",subtotalSatang:79903,selections:[...choices].reverse(),shippingSatang:4101,payableSatang:84000,platformRoundingDiscountSatang:4};
+  assert.deepEqual(confirmedShipmentOffers(quote,confirmed,choices),[{storeId:A,offer:a},{storeId:B,offer:b}]);
+  for(const patch of [{quoteId:A},{currency:"USD"},{payableSatang:84001},{shippingSatang:4102},{platformRoundingDiscountSatang:5},
+    {selections:[choices[0],choices[0]]},{selections:[choices[0],{storeId:B,offerId:a.offerId}]}]){
+    assert.equal(confirmedShipmentOffers(quote,{...confirmed,...patch},choices),null);
+  }
 });

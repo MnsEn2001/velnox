@@ -55,11 +55,24 @@ running the harness; the harness starts its compiled local Nest child with
 loopback is necessary. Keep the quote-only variant as a separate run with the
 UI and server flags off.
 
-This adds a buyer click on the explicit unpaid staging-order button after
-shipping is confirmed, verifies one HTTP POST with a stable quote idempotency
-key and one persisted store order, checks the status-refresh GET, and cancels
-through the UI. DB assertions check reserved stock rises by one and falls back
-to zero while total stock does not change. The browser test verifies no requests
-to payment/provider paths or other origins. The separate companion HTTP
-acceptance covers duplicate order retries and wrong-buyer access. No simulated
-payment is captured in this workflow.
+The unpaid order suite creates and approves products from two synthetic stores.
+The buyer chooses a carrier per parcel, with no defaults. The order of parcel
+cards may differ from the order in which the products were added. The UI
+lists the carrier and shipping charge for each confirmed parcel. Changing an
+option clears the old receipt until the buyer reconfirms.
+
+With 79,903 satang in merchandise, one 1,525-satang service plus one
+2,576-satang service produces a whole-baht total of 840 THB after the platform
+covers 4 satang. Choosing the express option for both raises the total to
+850 THB after the platform covers 55 satang. The browser chooses different
+carriers again, then creates one unpaid staging order with a stable quote
+idempotency key. It checks the status-refresh GET and cancels through the UI.
+
+PostgreSQL assertions verify two store orders retain their own carrier choice,
+their allocated totals equal the quote total, both reservations rise by one
+and return to zero, and total stock does not change. The browser verifies no
+requests to payment or carrier providers. These are test rates, not booked
+shipments or actual amounts collected by a courier. For split COD, do not use
+the accounting suborder totals as carrier collection amounts: each parcel
+needs a provider-confirmed whole-baht COD amount and the sum must match the
+customer's confirmed total before the feature can be opened.

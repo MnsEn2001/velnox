@@ -17,7 +17,7 @@ async function listen(server,port=0){
   return server.address().port;
 }
 
-export async function runCheckoutBrowser({origin,token,buyer,variantId,title,assertNoOrders,orderEnabled=false,assertOrder}) {
+export async function runCheckoutBrowser({origin,token,buyer,variantId,title,assertNoOrders,orderEnabled=false,assertOrder,primary,second}) {
   const port=Number(process.env.VELNOX_QA_CHECKOUT_HTTPS_PORT||"18453");
   if(!Number.isInteger(port)||port<1024||port>65535)throw new Error("invalid checkout QA HTTPS port");
   const key=await readFile(process.env.VELNOX_QA_HTTPS_KEY);
@@ -160,6 +160,7 @@ export async function runCheckoutBrowser({origin,token,buyer,variantId,title,ass
     await page.getByRole("button",{name:"เพิ่มเข้าตะกร้าบัญชี",exact:true}).click();
     assert.equal((await cartResponse).status(),200);
     await page.getByText(title,{exact:true}).waitFor();
+    if(second)await page.getByText(second.title,{exact:true}).waitFor();
     const postal=page.getByLabel("รหัสไปรษณีย์",{exact:true});
     const requestQuote=page.getByRole("button",{name:"ขอราคาจัดส่ง",exact:true});
     await checkWidths("cart");
@@ -184,45 +185,75 @@ export async function runCheckoutBrowser({origin,token,buyer,variantId,title,ass
       assert.equal(JSON.stringify(quote).includes("99 TEST"),false);
       console.log("PASS real browser chooses saved address; postcode resolved server-side without returning street");
     } else assert.deepEqual(quote.destination,{kind:"postal",postalCode:"10110"});
-    assert.equal(quote.subtotalSatang,49925);
-    assert.equal(quote.shipments[0].offers.length,2);
+    const subtotal=second?79903:49925;
+    assert.equal(quote.subtotalSatang,subtotal);
+    assert.deepEqual(quote.shipments.map(x=>x.storeId).sort(),[primary.storeId,...(second?[second.storeId]:[])].sort());
+    assert(quote.shipments.every(x=>x.offers.length===2));
     await page.getByRole("heading",{name:"ผู้ซื้อเลือกขนส่ง"}).waitFor();
     const confirm=page.getByRole("button",{name:"ยืนยันตัวเลือกและตรวจยอด",exact:true});
+    const group=store=>page.getByRole("group",{name:new RegExp(store.storeName)});
     assert.equal(await confirm.isDisabled(),true,"must not default to a carrier");
     assert.equal(await page.locator('input[type="radio"]:checked').count(),0);
     await checkWidths("offer list");
-    step="explicit first carrier and rounding";
+    step="explicit first carrier selection and per-store rounding";
     const selectUrl="/v1/checkout/quotes/"+quote.quoteId+"/selection";
-    await page.getByRole("radio",{name:/QA Carrier Ground/}).check();
-    const first=page.waitForResponse(r=>fromApi(r)&&r.url().endsWith(selectUrl)&&r.request().method()==="PUT");
-    await confirm.click();
-    const firstResponse=await first;
-    assert.equal(firstResponse.status(),200);
-    const firstReceipt=await firstResponse.json();
-    assert.equal(firstReceipt.shippingSatang,1525);
-    assert.equal(firstReceipt.platformRoundingDiscountSatang,50);
-    assert.equal(firstReceipt.payableSatang,51400);
-    await page.getByText("ยอดที่ยืนยันได้",{exact:true}).waitFor();
-    assert.match(await page.locator(".checkout-shell .pay").innerText(),/514/);
+    await group(primary).getByRole("radio",{name:/QA Carrier Ground/}).check();
+    if(second){
+      assert.equal(await confirm.isDisabled(),true,"no receipt until each store has a chosen carrier");
+      assert.equal(await group(second).locator('input:checked').count(),0);
+      await group(second).getByRole("radio",{name:/QA Express Carrier Express/}).check();
+    }
+    const money=new Intl.NumberFormat("th-TH",{style:"currency",currency:"THB",maximumFractionDigits:2,minimumFractionDigits:0});
+    const shippingList=page.getByRole("list",{name:"ขนส่งที่ยืนยันแยกตามพัสดุ"});
+    async function assertReceipt(primaryOffer,secondOffer){
+      const choices=[[primary,primaryOffer],...(second?[[second,secondOffer]]:[])];
+      const expected=Object.fromEntries(choices.map(([s,o])=>[s.storeId,o]));
+      const ship=choices.reduce((sum,[,o])=>sum+(o==="qa-ground"?1525:2576),0);
+      const amount=Math.floor((subtotal+ship)/100)*100;
+      assert.equal(await confirm.isEnabled(),true);
+      const response=page.waitForResponse(r=>fromApi(r)&&r.url().endsWith(selectUrl)&&r.request().method()==="PUT");
+      await confirm.click();
+      const saved=await response;
+      assert.equal(saved.status(),200);
+      assert.deepEqual(Object.fromEntries(saved.request().postDataJSON().selections.map(x=>[x.storeId,x.offerId])),expected);
+      const receipt=await saved.json();
+      assert.equal(receipt.shippingSatang,ship);
+      assert.equal(receipt.platformRoundingDiscountSatang,subtotal+ship-amount);
+      assert.equal(receipt.payableSatang,amount);
+      assert.deepEqual(Object.fromEntries(receipt.selections.map(x=>[x.storeId,x.offerId])),expected);
+      await page.getByText("ยอดที่ยืนยันได้",{exact:true}).waitFor();
+      assert.equal(await page.locator(".pay strong").innerText(),money.format(amount/100));
+      assert.equal(await shippingList.getByRole("listitem").count(),choices.length);
+      for(const [s,o] of choices){
+        const entry=shippingList.getByRole("listitem").filter({hasText:s.storeName});
+        const expectedName=o==="qa-ground"?"QA Carrier · Ground":"QA Express Carrier · Express";
+        const price=o==="qa-ground"?1525:2576;
+        await entry.getByText(expectedName,{exact:true}).waitFor();
+        await entry.getByText(money.format(price/100),{exact:true}).waitFor();
+      }
+      return receipt;
+    }
+    await assertReceipt("qa-ground","qa-express");
     await page.getByText(/^บันทึกตัวเลือกแล้ว ยังไม่ได้/).waitFor();
     await checkWidths("confirmed receipt");
-    step="alternative choice resets old receipt and confirms again";
-    await page.getByRole("radio",{name:/QA Carrier Express/}).check();
+    step="switch a carrier clears the outdated receipt and requires reconfirmation";
+    await group(primary).getByRole("radio",{name:/QA Express Carrier Express/}).check();
+    assert.equal(await shippingList.count(),0);
     assert.equal(await page.getByText("ยอดที่ยืนยันได้",{exact:true}).count(),0);
-    const second=page.waitForResponse(r=>fromApi(r)&&r.url().endsWith(selectUrl)&&r.request().method()==="PUT");
-    await confirm.click();
-    const secondResponse=await second;
-    assert.equal(secondResponse.status(),200);
-    const secondReceipt=await secondResponse.json();
-    assert.equal(secondReceipt.shippingSatang,2576);
-    assert.equal(secondReceipt.platformRoundingDiscountSatang,1);
-    assert.equal(secondReceipt.payableSatang,52500);
-    await page.getByText("ยอดที่ยืนยันได้",{exact:true}).waitFor();
-    assert.match(await page.locator(".checkout-shell .pay").innerText(),/525/);
+    if(second){
+      const changed=await assertReceipt("qa-express","qa-express");
+      assert.equal(changed.payableSatang,85000);
+      await group(second).getByRole("radio",{name:/QA Carrier Ground/}).check();
+      assert.equal(await shippingList.count(),0);
+    }
+    const secondReceipt=await assertReceipt("qa-express","qa-ground");
+    if(second)assert.equal(secondReceipt.payableSatang,84000);
+    else assert.equal(secondReceipt.payableSatang,52500);
     assert.equal(commerceCalls.some(path=>/^\/v1\/(orders|payments)(\/|$)/.test(path)),false);
     await assertNoOrders();
     assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);
-    console.log("PASS real buyer browser sign-in, account cart, postal validation, two carriers + explicit selection/reconfirmation, 50/1 satang rounding, no order/payment from quotes, 320/390/1440px");
+    console.log(second?"PASS browser selected different carriers for two sellers and switched both: receipt shows each parcel, one whole-baht total; no order/payment before confirmation; 320/390/1440px":
+      "PASS one-seller checkout: buyer selects carrier, confirmed receipt shows parcel and whole-baht amount; 320/390/1440px");
     const createOrder=page.getByRole("button",{name:"สร้างออเดอร์ทดสอบ (ไม่ตัดเงิน)",exact:true});
     if(!orderEnabled) {
       assert.equal(await createOrder.count(),0,"order UI must not appear in quote-only mode");
@@ -237,9 +268,12 @@ export async function runCheckoutBrowser({origin,token,buyer,variantId,title,ass
     assert.deepEqual(created.request().postDataJSON(),{quoteId:quote.quoteId,idempotencyKey:quote.quoteId});
     const order=await created.json();
     assert.equal(order.status,"unpaid_staging");
-    assert.equal(order.payableSatang,52500);
-    assert.equal(order.shippingSatang,2576);
+    assert.equal(order.payableSatang,secondReceipt.payableSatang);
+    assert.equal(order.shippingSatang,secondReceipt.shippingSatang);
     assert.deepEqual(order.destination,quote.destination);
+    assert.equal(order.suborders.reduce((sum,s)=>sum+s.totalSatang,0),order.payableSatang);
+    assert.deepEqual(Object.fromEntries(order.suborders.map(s=>[s.storeId,s.offer.offerId])),
+      Object.fromEntries(secondReceipt.selections.map(s=>[s.storeId,s.offerId])));
     await page.getByText("จองสต็อกชั่วคราว ยังไม่ชำระเงิน",{exact:true}).waitFor();
     await assertOrder(order.orderId,"unpaid_staging");
     await checkWidths("unpaid order status");

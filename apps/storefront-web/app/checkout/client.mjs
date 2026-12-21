@@ -33,6 +33,37 @@ export function shipmentSelections(quote, choices){
   }
   return confirmed;
 }
+// Only summarize choices returned by the checkout server for the current quote.
+export function confirmedShipmentOffers(quote,selected,expected){
+  if(!quote||!selected||selected.quoteId!==quote.quoteId||selected.status!=="selected"||
+    selected.currency!=="THB"||selected.subtotalSatang!==quote.subtotalSatang||
+    !Array.isArray(quote.shipments)||!Array.isArray(selected.selections)||!Array.isArray(expected)||
+    selected.selections.length!==quote.shipments.length||expected.length!==quote.shipments.length)return null;
+  const chosen=new Map(), submitted=new Map(expected.map(s=>[s.storeId,s.offerId]));
+  for(const s of selected.selections){
+    if(!s||!UUID.test(s.storeId)||typeof s.offerId!=="string"||chosen.has(s.storeId)||submitted.get(s.storeId)!==s.offerId)return null;
+    chosen.set(s.storeId,s.offerId);
+  }
+  const list=[], seen=new Set();
+  let shipping=0;
+  for(const g of quote.shipments){
+    if(!g||seen.has(g.storeId)||!chosen.has(g.storeId)||!Array.isArray(g.offers))return null;
+    seen.add(g.storeId);
+    const matches=g.offers.filter(o=>o?.offerId===chosen.get(g.storeId));
+    const offer=matches[0];
+    if(matches.length!==1||typeof offer.carrierName!=="string"||typeof offer.serviceName!=="string"||
+      !Number.isSafeInteger(offer.priceSatang)||offer.priceSatang<0)return null;
+    shipping+=offer.priceSatang;
+    list.push({storeId:g.storeId,offer});
+  }
+  const gross=quote.subtotalSatang+shipping;
+  const payable=selected.payableSatang, discount=selected.platformRoundingDiscountSatang;
+  if(!Number.isSafeInteger(quote.subtotalSatang)||quote.subtotalSatang<0||
+    !Number.isSafeInteger(gross)||selected.shippingSatang!==shipping||
+    !Number.isSafeInteger(payable)||payable<0||payable%100!==0||
+    !Number.isSafeInteger(discount)||discount<0||discount>99||gross-payable!==discount)return null;
+  return list;
+}
 export function makeCheckoutClient(origin, catalog, fetcher=fetch){
   const endpoint=commerceOrigin(origin,catalog);
   async function send(path,{method="GET",body,token}={}){

@@ -21,7 +21,7 @@ const checkoutBrowserQA = process.env.VELNOX_QA_CHECKOUT_BROWSER === "1" || orde
 const orderQa = process.env.VELNOX_QA_STAGING_ORDER === "1" || orderBrowserQA;
 const checkoutQa = process.env.VELNOX_QA_CHECKOUT === "1" || orderQa || checkoutBrowserQA;
 const checkoutRates = JSON.stringify([{offerId:"qa-ground", carrierName:"QA Carrier", serviceName:"Ground", priceSatang:1525, postalPrefix:"10"},
-  {offerId:"qa-express",carrierName:"QA Carrier",serviceName:"Express",priceSatang:2576,postalPrefix:"10"}]);
+  {offerId:"qa-express",carrierName:"QA Express Carrier",serviceName:"Express",priceSatang:2576,postalPrefix:"10"}]);
 const cases = [];
 function passed(label) { cases.push(label); console.log("PASS " + label); }
 async function listener(server) {
@@ -217,9 +217,22 @@ try {
       browserBuyer.addressId=data.addresses[0].id;
     }
     const variantId=product.variants[0].id;
-    const before=await db.query("SELECT stock,reserved FROM variants WHERE id=$1",[variantId]);
-    assert.equal(before.rows[0]?.reserved,0,"test variant reservation baseline");
+    let second=null;
+    if(orderBrowserQA) {
+      const secondary=await json("POST",otherCatalog,201,{...otherAuth,body:{title:"สินค้าร้านที่สอง QA",description:"QA only",
+        category:"home",variants:[{sku:"QA-SECOND",priceSatang:29978,stock:6}]}});
+      await hit("POST",otherCatalog+"/"+secondary.id+"/submit",200,otherAuth);
+      await hit("POST",company+"/products/"+secondary.id+"/review",200,{...modAuth,body:{action:"approve",reason:"QA second seller order"}});
+      second={variantId:secondary.variants[0].id,title:secondary.title,storeId:otherStore.id,storeName:"QA Other Shop"};
+      // Real account/cart endpoints prepare the second seller line; browser adds the first from its product link.
+      await hit("PUT","/v1/cart/items/"+second.variantId,200,{access:browserBuyer.session.accessToken,body:{quantity:1}});
+    }
+    const variantIds=[variantId,...(second?[second.variantId]:[])];
+    const before=(await db.query("SELECT id,stock,reserved FROM variants WHERE id=ANY($1::uuid[]) ORDER BY id",[variantIds])).rows;
+    assert.equal(before.length,variantIds.length);
+    assert(before.every(v=>v.reserved===0),"test variant reservation baseline");
     await runCheckoutBrowser({origin,token,buyer:browserBuyer,variantId,title,orderEnabled:orderBrowserQA,
+      primary:{storeId:ownStore.id,storeName:"QA VelSeller"},second,
       assertNoOrders:async()=>{
         const {rows}=await db.query("SELECT count(*)::int AS count FROM orders WHERE buyer_id=$1",[browserBuyer.id]);
         assert.equal(rows[0]?.count,0,"checkout quote must not create an order");
@@ -227,11 +240,19 @@ try {
       assertOrder:async (orderId,status)=>{
         const group=await db.query("SELECT status,snapshot FROM staging_order_groups WHERE id=$1 AND buyer_id=$2",[orderId,browserBuyer.id]);
         assert.equal(group.rows[0]?.status,status,"persisted order status");
-        const order=await db.query("SELECT count(*)::int AS count FROM orders WHERE buyer_id=$1 AND staging_group_id=$2",[browserBuyer.id,orderId]);
-        assert.equal(order.rows[0]?.count,1,"one persisted store order");
-        const variant=await db.query("SELECT stock,reserved FROM variants WHERE id=$1",[variantId]);
-        assert.equal(variant.rows[0]?.stock,before.rows[0]?.stock,"stock total must not change in unpaid workflow");
-        assert.equal(variant.rows[0]?.reserved,status==="unpaid_staging"?1:0,"reservation held / released");
+        const orders=(await db.query("SELECT store_id,status,total_satang FROM orders WHERE buyer_id=$1 AND staging_group_id=$2",[browserBuyer.id,orderId])).rows;
+        assert.equal(orders.length,variantIds.length,"one persisted suborder per store");
+        assert.deepEqual(orders.map(o=>o.store_id).sort(),[ownStore.id,...(second?[second.storeId]:[])].sort());
+        assert(orders.every(o=>o.status===status));
+        const snapshot=group.rows[0].snapshot;
+        assert.equal(orders.reduce((sum,o)=>sum+Number(o.total_satang),0),snapshot.payableSatang,"store allocations must match quoted payable");
+        assert.equal(snapshot.suborders.reduce((sum,o)=>sum+o.roundingDiscountSatang,0),snapshot.platformRoundingDiscountSatang);
+        assert.deepEqual(snapshot.suborders.map(o=>[o.storeId,o.offer.offerId]).sort(),[
+          [ownStore.id,"qa-express"],...(second?[[second.storeId,"qa-ground"]]:[]),
+        ].sort(),"per-store chosen carriers are stored on the unpaid order");
+        const variants=(await db.query("SELECT id,stock,reserved FROM variants WHERE id=ANY($1::uuid[]) ORDER BY id",[variantIds])).rows;
+        assert.deepEqual(variants,before.map(v=>({...v,reserved:status==="unpaid_staging"?1:0})),
+          "reservations on both stores held / released; stock totals unchanged");
       },
     });
   }
