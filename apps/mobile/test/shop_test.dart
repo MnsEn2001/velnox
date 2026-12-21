@@ -30,16 +30,18 @@ void main() {
   testWidgets("inline search lives in the header and clear restores browse",
       (tester) async {
     await tester.pumpWidget(const ShopApp(preview: true, origin: ""));
-    await tester.pumpAndSettle();
+    await tester.pump();
     final search = find.descendant(
         of: find.byType(AppBar), matching: find.byType(TextField));
     expect(search, findsOneWidget);
     expect(find.byTooltip("ล้างคำค้น"), findsNothing);
     await tester.enterText(search, "หัวข้อที่ไม่มีในแค็ตตาล็อก");
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
     expect(find.text("ผลการค้นหา"), findsOneWidget);
     await tester.tap(find.byTooltip("ล้างคำค้น"));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
     expect(find.text("ช้อปในแบบของคุณ"), findsOneWidget);
   });
 

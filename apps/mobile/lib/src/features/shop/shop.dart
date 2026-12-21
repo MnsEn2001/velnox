@@ -596,7 +596,7 @@ class _ShopHomeState extends State<ShopHome> {
       "beauty": Icons.spa_outlined
     };
     return SizedBox(
-        height: 92,
+        height: 62 + MediaQuery.textScalerOf(context).scale(36),
         child: ListView(scrollDirection: Axis.horizontal, children: [
           for (final c in _categories.entries)
             Padding(
