@@ -1,0 +1,34 @@
+name: Velnox API staging checks
+on:
+  push:
+    branches: [cloudflare-staging]
+    paths:
+      - 'apps/velnox-api/**'
+      - '.github/workflows/velnox-api-staging.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: velnox-api-staging
+  cancel-in-progress: true
+
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CI: 'true'
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Run catalog Worker contract tests
+        run: node --test apps/velnox-api/src/worker.test.mjs
+      - name: Verify that the Worker bundles without a deployment
+        working-directory: apps/velnox-api
+        run: npx --yes wrangler@3.114.17 versions upload --dry-run --outdir "$RUNNER_TEMP/velnox-api"
