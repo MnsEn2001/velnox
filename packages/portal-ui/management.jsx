@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./management.css";
 
 const money = new Intl.NumberFormat("th-TH", {style:"currency",currency:"THB"});
@@ -53,7 +53,7 @@ function messageFor(error) {
   if (error?.status === 400) return "ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบแล้วลองใหม่";
   return "เชื่อมต่อระบบจัดการไม่ได้ กรุณาลองใหม่";
 }
-export default function Management({surface,managementOrigin,catalogOrigin}) {
+export default function Management({surface,managementOrigin,catalogOrigin,queueRequest}) {
   const isAdmin=surface==="admin";
   const origin=verifiedOrigin(managementOrigin,catalogOrigin);
   const [session,setSession]=useState(null), [challenge,setChallenge]=useState(null);
@@ -62,6 +62,12 @@ export default function Management({surface,managementOrigin,catalogOrigin}) {
   const [pendingStores,setPendingStores]=useState(null), [storeCursor,setStoreCursor]=useState(null), [selectedStore,setSelectedStore]=useState(null);
   const [stores,setStores]=useState([]), [storeId,setStoreId]=useState("");
   const [items,setItems]=useState([]),[nextCursor,setNextCursor]=useState(null), [selected,setSelected]=useState(null);
+  const processedQueueRequest=useRef(null);
+  useEffect(()=>{
+    if(!isAdmin||!session||busy||!queueRequest||processedQueueRequest.current===queueRequest)return;
+    processedQueueRequest.current=queueRequest;
+    showSection(queueRequest.section);
+  },[isAdmin,session,busy,queueRequest]);
   async function api(path, options={}) {
     if(!origin) throw new Error("management unavailable");
     const {method="GET",body,access}=options;
@@ -187,7 +193,7 @@ export default function Management({surface,managementOrigin,catalogOrigin}) {
     if(!append)setSelectedStore(null);
   }
   function showSection(next) {
-    if(busy||section===next)return;
+    if(busy||(next!=="stores"&&next!=="products")||section===next)return;
     setSection(next);setError("");setNotice("");
     if(next==="stores")void run(async()=>loadStoreQueue());
     else {setSelected(null);reload();}

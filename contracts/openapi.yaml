@@ -522,6 +522,32 @@ paths:
         '401': {description: Trusted gateway or active session missing}
         '403': {description: Buyer role required}
         '404': {description: Disabled or requested resource unavailable to this participant}
+  /v1/seller/stores/{storeId}/staging-orders:
+    get:
+      operationId: listSellerStagingOrders
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Latest 25 staging parcels of this store; no buyer, group or payment identifiers
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: ['private, no-store']}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 25
+                    items: {$ref: '#/components/schemas/SellerStagingOrder'}
+        '400': {description: Invalid store ID}
+        '401': {description: Authentication required}
+        '403': {description: No active order read permission in this store}
+        '503': {description: Seller staging orders unavailable in this environment}
   /v1/seller/stores/{storeId}/inquiries:
     parameters:
       - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1647,6 +1673,30 @@ components:
         expiresAt: {type: string, format: date-time}
         acceptedAt: {type: [string, 'null'], format: date-time}
         invalidatedAt: {type: [string, 'null'], format: date-time}
+    SellerStagingOrder:
+      type: object
+      required: [id, status, createdAt, currency, totalSatang, shippingSatang, roundingDiscountSatang, carrierName, serviceName, lines]
+      properties:
+        id: {type: string, format: uuid}
+        status: {type: string, enum: [unpaid_staging, cancelled, expired, paid_staging]}
+        createdAt: {type: string, format: date-time}
+        currency: {type: string, enum: [THB]}
+        totalSatang: {type: integer, minimum: 0}
+        shippingSatang: {type: integer, minimum: 0}
+        roundingDiscountSatang: {type: integer, minimum: 0, maximum: 99}
+        carrierName: {type: string}
+        serviceName: {type: string}
+        lines:
+          type: array
+          items:
+            type: object
+            required: [variantId, title, sku, quantity, unitPriceSatang]
+            properties:
+              variantId: {type: string, format: uuid}
+              title: {type: string}
+              sku: {type: string}
+              quantity: {type: integer, minimum: 1}
+              unitPriceSatang: {type: integer, minimum: 0}
     PendingStoreDecision:
       type: object
       required: [reason, reviewVersion]

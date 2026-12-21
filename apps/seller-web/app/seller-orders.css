@@ -1,0 +1,14 @@
+.seller-order-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:7px}
+.seller-order-kicker{font-size:.76rem;font-weight:700;color:#047857}
+.seller-order-tabs{display:flex;gap:7px;overflow:auto;margin-block:15px;scrollbar-width:thin;padding:3px}
+.seller-order-tabs button{flex:none;white-space:nowrap}
+.seller-order-tabs [aria-pressed=true]{background:#ecfdf5;border-color:#10b981;color:#065f46}
+.seller-order-list .mg-badge{display:inline-block;white-space:normal}
+.seller-order-list button>span:last-child{text-align:right}
+.seller-order-detail{background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;padding:15px;min-width:0;overflow-wrap:anywhere}
+.seller-order-detail h3{margin:0;font-size:1rem}
+.seller-order-detail ul{list-style:none;margin:10px 0;padding:0}
+.seller-order-detail li{display:flex;justify-content:space-between;gap:9px;padding:9px 0;border-bottom:1px solid #e2e8f0;font-size:.88rem}
+.seller-order-detail li small{display:block;color:#475569}.seller-order-detail li>div{min-width:0}.seller-order-detail li>span{text-align:right;flex:none}
+.seller-order-detail dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px;font-size:.88rem;margin-bottom:0}
+.seller-order-detail dd{margin:0;text-align:right}

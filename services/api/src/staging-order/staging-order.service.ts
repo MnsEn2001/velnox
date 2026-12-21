@@ -189,10 +189,16 @@ export class StagingOrderService implements OnModuleInit, OnApplicationShutdown 
         if (!sub) throw new VelnoxError("INVARIANT_VIOLATION","staging order missing store allocation");
         const reserved=await client.query("UPDATE public.variants SET reserved=reserved+$2 WHERE id=$1::uuid AND stock-reserved >= $2",[line.variantId,line.quantity]);
         if (!reserved.rowCount) throw new VelnoxError("INSUFFICIENT_STOCK","stock no longer available");
-        await client.query(
-          "INSERT INTO public.order_items(id,order_id,variant_id,quantity,unit_satang,snapshot) VALUES(gen_random_uuid(),$1,$2,$3,$4,$5::jsonb)",
-          [sub.id,line.variantId,line.quantity,line.unitPriceSatang,JSON.stringify({variantId:line.variantId,storeId:line.storeId})],
+        const savedLine = await client.query(
+          `INSERT INTO public.order_items(id,order_id,variant_id,quantity,unit_satang,snapshot)
+           SELECT gen_random_uuid(),$1,v.id,$3,$4,jsonb_build_object(
+             'variantId',v.id,'storeId',p.store_id,'title',p.title,'sku',v.sku
+           )
+             FROM public.variants v JOIN public.products p ON p.id=v.product_id
+            WHERE v.id=$2 AND p.store_id=$5`,
+          [sub.id,line.variantId,line.quantity,line.unitPriceSatang,line.storeId],
         );
+        if (!savedLine.rowCount) throw new VelnoxError("INVARIANT_VIOLATION","staging item store does not match the parcel");
       }
       return orderView(order);
     });

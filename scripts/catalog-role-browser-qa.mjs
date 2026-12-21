@@ -32,7 +32,7 @@ async function site(folder) {
   return {server:s,origin:"http://127.0.0.1:"+await listen(s)};
 }
 
-export async function runRoleBrowser({ origin,token,seller,moderator,recoveryCode,assertPublic,inquiry }) {
+export async function runRoleBrowser({ origin,token,seller,moderator,recoveryCode,assertPublic,inquiry,orderScenario }) {
   const port=Number(process.env.VELNOX_QA_HTTPS_PORT || "18449");
   const sellerDir=process.env.VELNOX_QA_SELLER_OUT || "apps/seller-web/out";
   const adminDir=process.env.VELNOX_QA_ADMIN_OUT || "apps/admin-web/out";
@@ -48,7 +48,7 @@ export async function runRoleBrowser({ origin,token,seller,moderator,recoveryCod
     sites.push(await site(sellerDir));
     sites.push(await site(adminDir));
     const [sellerSite,adminSite]=sites;
-    const handler=createHandler({APP_ENV:inquiry?"staging":"development",ORIGIN_URL:origin,GATEWAY_SERVICE_TOKEN:token,ALLOWED_ORIGINS:sites.map(x=>x.origin).join(",")});
+    const handler=createHandler({APP_ENV:inquiry||orderScenario?"staging":"development",ORIGIN_URL:origin,GATEWAY_SERVICE_TOKEN:token,ALLOWED_ORIGINS:sites.map(x=>x.origin).join(",")});
     proxy=httpsServer({key,cert},async(req,res)=>{
       try {
         const chunks=[];
@@ -109,7 +109,7 @@ export async function runRoleBrowser({ origin,token,seller,moderator,recoveryCod
       await login(moderator.credentials,center);
       await center.getByLabel("รหัสจากแอปยืนยันตัวตน").fill(recoveryCode);
       await center.getByRole("button",{name:"ยืนยันรหัส"}).click();
-      await center.getByRole("button",{name:"ตรวจสอบร้านค้า",exact:true}).click();
+      await center.getByRole("link",{name:"คิวเปิดร้าน",exact:true}).click();
       await center.getByRole("button",{name:new RegExp(storeName)}).click();
       await widths("Center store review",center);
       await center.getByLabel("เหตุผลการตรวจร้านค้า").fill(decision);
@@ -153,7 +153,7 @@ export async function runRoleBrowser({ origin,token,seller,moderator,recoveryCod
       await noTokenStorage();
       await assertPublic(title,false);
       phase="Center product approval";
-      await center.getByRole("button",{name:"ตรวจสอบสินค้า",exact:true}).click();
+      await center.getByRole("link",{name:"คิวสินค้า",exact:true}).click();
       await center.getByRole("button",{name:new RegExp(title)}).click();
       await widths("Company",center);
       await center.getByLabel("เหตุผลการตรวจ").fill("ทดสอบผู้ตรวจสินค้าผ่านเบราว์เซอร์และ API จริง");
@@ -182,6 +182,31 @@ export async function runRoleBrowser({ origin,token,seller,moderator,recoveryCod
         await widths("Seller inbox");
         await inquiry.assertReply(threadId,reply);
         console.log("PASS VelSeller browser replies to a real private inquiry and VelShop buyer API sees persisted reply");
+      }
+      if(orderScenario){
+        phase="seller order dashboard / test order creation";
+        const fixture=await orderScenario.create(title,storeId);
+        const orderLookup=page.getByRole("button",{name:new RegExp(fixture.id.slice(0,8),"i")});
+        await page.getByRole("button",{name:"คำสั่งซื้อ",exact:true}).click();
+        await page.getByRole("heading",{name:"คำสั่งซื้อของร้าน",exact:true}).waitFor();
+        await orderLookup.click();
+        await page.getByText(title,{exact:true}).waitFor();
+        await page.getByText("QA Express Carrier · Express",{exact:true}).waitFor();
+        assert.equal(await page.getByRole("button",{name:/ยืนยันจัดส่ง|บันทึกชำระเงิน/}).count(),0);
+        await widths("Seller orders");
+        await noTokenStorage();
+        phase="seller orders filtered by store and status";
+        await page.getByLabel("เลือกร้านค้า").selectOption(orderScenario.otherOwnedStoreId);
+        await page.getByText("ไม่พบคำสั่งซื้อในสถานะนี้",{exact:true}).waitFor();
+        assert.equal(await orderLookup.count(),0);
+        await page.getByLabel("เลือกร้านค้า").selectOption(storeId);
+        await orderLookup.waitFor();
+        await fixture.cancel();
+        await page.getByRole("button",{name:"อัปเดตรายการ",exact:true}).click();
+        await page.getByRole("navigation",{name:"กรองสถานะคำสั่งซื้อ"}).getByRole("button",{name:"ยกเลิกแล้ว",exact:true}).click();
+        await orderLookup.waitFor();
+        assert.match(await orderLookup.innerText(),/ยกเลิกแล้ว/);
+        console.log("PASS real VelSeller opens its test parcel, sees buyer-selected carrier, separates stores and reflects buyer cancellation");
       }
       console.log("PASS real Seller browser create/submit and Company browser MFA/review/approve on HTTPS, 320/390/768/1440px, no stored tokens; public API visibility matched");
     } catch {

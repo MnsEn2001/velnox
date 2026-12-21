@@ -17,7 +17,8 @@ if (process.env.VELNOX_QA_DISPOSABLE_DB !== "1" || !pgUrl || pgUrl.hostname !== 
   process.exit(2);
 }
 const inquiryBrowserQA = process.env.VELNOX_QA_INQUIRY_BROWSER === "1";
-const roleInquiryQA=inquiryBrowserQA&&process.env.VELNOX_QA_BROWSER==="1";
+const roleBrowserQA=process.env.VELNOX_QA_BROWSER==="1";
+const roleInquiryQA=inquiryBrowserQA&&roleBrowserQA;
 const orderBrowserQA = process.env.VELNOX_QA_ORDER_BROWSER === "1";
 const checkoutBrowserQA = process.env.VELNOX_QA_CHECKOUT_BROWSER === "1" || orderBrowserQA;
 const orderQa = process.env.VELNOX_QA_STAGING_ORDER === "1" || orderBrowserQA;
@@ -40,7 +41,7 @@ const token = randomUUID();
 const nest = spawn(process.execPath, ["services/api/dist/services/api/src/main.js"], {
   stdio:"ignore",
   // Do not inherit non-test DB settings or provider credentials.
-  env:{PATH:process.env.PATH, INQUIRIES_STAGING:inquiryBrowserQA&&(orderBrowserQA||roleInquiryQA)?"1":undefined, APP_ENV:(checkoutQa||roleInquiryQA) ? "staging" : "development", CHECKOUT_STAGING_SHIPPING_OFFERS:checkoutQa ? checkoutRates : undefined, CHECKOUT_STAGING_ORDERS:orderQa ? "1" : undefined, DATABASE_URL_POOLED:pgUrl.toString(),
+  env:{PATH:process.env.PATH, INQUIRIES_STAGING:inquiryBrowserQA&&(orderBrowserQA||roleInquiryQA)?"1":undefined, APP_ENV:(checkoutQa||roleBrowserQA) ? "staging" : "development", CHECKOUT_STAGING_SHIPPING_OFFERS:(checkoutQa||roleBrowserQA) ? checkoutRates : undefined, CHECKOUT_STAGING_ORDERS:(orderQa||roleBrowserQA) ? "1" : undefined, DATABASE_URL_POOLED:pgUrl.toString(),
     PORT:String(nestPort), GATEWAY_SERVICE_TOKEN:token, JWT_SECRET:randomBytes(32).toString("hex"),
     MFA_ENCRYPTION_KEY:randomBytes(32).toString("hex")},
 });
@@ -318,6 +319,23 @@ try {
     const { runRoleBrowser } = await import("./catalog-role-browser-qa.mjs");
     await runRoleBrowser({
       origin, token, seller, moderator, recoveryCode:enrollment.recoveryCodes[1],
+      orderScenario: {
+        otherOwnedStoreId:ownStore.id,
+        create:async(title, storeId)=>{
+          const {items}=await json("GET",catalog+"?q="+encodeURIComponent(title),200);
+          assert.equal(items.length,1);
+          const item=await json("GET",catalog+"/"+items[0].id,200);
+          const latest="/v1/seller/stores/"+storeId+"/staging-orders";
+          await hit("GET",latest,401);
+          await hit("GET",latest,403,otherAuth);
+          await hit("PUT","/v1/cart/items/"+item.variants[0].id,200,{...buyerAuth,body:{quantity:1}});
+          const {quoteId}=await json("POST","/v1/checkout/quotes",201,{...buyerAuth,body:{postalCode:"10110"}});
+          await hit("PUT","/v1/checkout/quotes/"+quoteId+"/selection",200,{...buyerAuth,body:{selections:[{storeId,offerId:"qa-express"}]}});
+          const order=await json("POST","/v1/checkout/staging-orders",201,{...buyerAuth,body:{quoteId,idempotencyKey:randomUUID()}});
+          assert.equal(order.status,"unpaid_staging");
+          return {id:order.suborders.find(o=>o.storeId===storeId).id,cancel:()=>hit("DELETE","/v1/checkout/staging-orders/"+order.orderId,200,buyerAuth)};
+        },
+      },
       inquiry:roleInquiryQA?{
         start:async(title,text)=>{
           const {items}=await json("GET",catalog+"?q="+encodeURIComponent(title),200);
@@ -341,7 +359,7 @@ try {
 } catch(error) {
   // Keep synthetic secrets out of every diagnostic, even if a crypto/auth assertion fails.
   const failure=String(error?.message ?? "").match(/^(GET|POST|PATCH|PUT|DELETE|OPTIONS) \/[-A-Za-z0-9/_]+/);
-  console.error("Catalog role HTTP smoke failed after "+cases.length+" groups"+(failure?" at "+failure[0]:String(error?.message ?? "").startsWith("role browser failed")?" (real browser phase)":String(error?.message ?? "").startsWith("checkout browser failed: ")?" ("+error.message+")":"")+".");
+  console.error("Catalog role HTTP smoke failed after "+cases.length+" groups"+(failure?" at "+failure[0]:String(error?.message ?? "").startsWith("role browser failed")?" ("+error.message+")":String(error?.message ?? "").startsWith("checkout browser failed: ")?" ("+error.message+")":"")+".");
   process.exitCode=1;
 } finally {
   proxy?.close();

@@ -4,10 +4,11 @@ import type {Actor} from "@velnox/business-core";
 import {loadConfig} from "./config.js";
 import {CheckoutService} from "./checkout/checkout.service.js";
 import {CartService} from "./cart/cart.service.js";
+import {SellerStagingOrderService} from "./staging-order/seller-staging-order.service.js";
 import {StagingOrderService} from "./staging-order/staging-order.service.js";
 import {openContext,type Context} from "./db-context.js";
 
-let ctx:Context, one:Actor,two:Actor,seller:Actor, checkout:CheckoutService,orders:StagingOrderService,cart:CartService;
+let ctx:Context, one:Actor,two:Actor,seller:Actor,sellerOne:Actor,sellerTwo:Actor, sellerOrders:SellerStagingOrderService, checkout:CheckoutService,orders:StagingOrderService,cart:CartService;
 const a=randomUUID(),b=randomUUID(),owner=randomUUID(),store=randomUUID(),store2=randomUUID(),product=randomUUID(),product2=randomUUID(),variant=randomUUID(),variant2=randomUUID();
 const rates=JSON.stringify([
   {offerId:"ground",carrierName:"QA Carrier",serviceName:"Ground",priceSatang:1525,postalPrefix:"10"},
@@ -19,18 +20,21 @@ function make(env="staging", orders="1", config:string|null=rates) {
     MFA_ENCRYPTION_KEY:"order-staging-qa-32-character-key-large",
     CHECKOUT_STAGING_SHIPPING_OFFERS:config ?? undefined,CHECKOUT_STAGING_ORDERS:orders});
   const checkout=new CheckoutService(cfg,ctx.db,ctx.rbac);
-  return {checkout,orders:new StagingOrderService(cfg,ctx.db,checkout)};
+  return {checkout,orders:new StagingOrderService(cfg,ctx.db,checkout),sellerOrders:new SellerStagingOrderService(cfg,ctx.db,ctx.rbac)};
 }
 
 beforeAll(async()=>{
   ctx=await openContext();
-  ({checkout,orders}=make());
+  ({checkout,orders,sellerOrders}=make());
   cart=new CartService(ctx.db,ctx.rbac);
   await ctx.db.query("INSERT INTO users(id,email) VALUES($1,$4),($2,$5),($3,$6)",[a,b,owner,...[a,b,owner].map(id=>id+"@example.test")]);
   await ctx.db.query("INSERT INTO user_roles(user_id,role) VALUES($1,'buyer'),($2,'buyer'),($3,'moderator')",[a,b,owner]);
   await ctx.db.query("INSERT INTO stores(id,owner_id,name,status) VALUES($1,$3,'Order QA','approved'),($2,$3,'Second store','approved')",[store,store2,owner]);
   await ctx.db.query("INSERT INTO products(id,store_id,title,status) VALUES ($1,$3,'Test Product','published'),($2,$4,'Second Product','published')",[product,product2,store,store2]);
   await ctx.db.query("INSERT INTO variants(id,product_id,sku,price_satang,stock) VALUES ($1,$3,'ONE',10025,1),($2,$4,'TWO',50000,3)",[variant,variant2,product,product2]);
+  await ctx.db.query("INSERT INTO store_members(store_id,user_id,role) VALUES($1,$3,'seller_owner'),($2,$4,'seller_fulfillment_staff')",[store,store2,owner,b]);
+  sellerOne=await ctx.rbac.loadActor(owner,true);
+  sellerTwo=await ctx.rbac.loadActor(b,false);
   one=await ctx.rbac.loadActor(a,false);
   two=await ctx.rbac.loadActor(b,false);
   seller=await ctx.rbac.loadActor(owner,true);
@@ -94,12 +98,47 @@ describe("staging-only persisted unpaid order",()=>{
     expect(await stock(variant2)).toEqual({stock:3,reserved:1});
     const rows=(await ctx.db.query("SELECT sum(total_satang)::int AS total,count(*)::int AS count FROM orders WHERE staging_group_id=$1",[order.orderId])).rows;
     expect(rows[0]).toEqual({total:64000,count:2});
+    const left=(await sellerOrders.list(sellerOne,store)).items;
+    const right=(await sellerOrders.list(sellerTwo,store2)).items;
+    const leftParcel=left.find(x=>x.status==="unpaid_staging");
+    const rightParcel=right[0];
+    expect(leftParcel).toEqual({
+      id:expect.any(String),createdAt:expect.any(String),currency:"THB",status:"unpaid_staging",
+      totalSatang:expect.any(Number),shippingSatang:1525,roundingDiscountSatang:expect.any(Number),
+      carrierName:"QA Carrier",serviceName:"Ground",
+      lines:[{variantId:variant,title:"Test Product",sku:"ONE",quantity:1,unitPriceSatang:10025}],
+    });
+    expect(rightParcel).toEqual({
+      id:expect.any(String),createdAt:expect.any(String),currency:"THB",status:"unpaid_staging",
+      totalSatang:expect.any(Number),shippingSatang:2510,roundingDiscountSatang:expect.any(Number),
+      carrierName:"QA Carrier 2",serviceName:"Express",
+      lines:[{variantId:variant2,title:"Second Product",sku:"TWO",quantity:1,unitPriceSatang:50000}],
+    });
+    expect(leftParcel!.id).not.toBe(order.orderId);
+    expect(leftParcel!.id).not.toBe(rightParcel!.id);
+    expect(leftParcel!.totalSatang + rightParcel!.totalSatang).toBe(64000);
+    expect(leftParcel!.roundingDiscountSatang + rightParcel!.roundingDiscountSatang).toBe(60);
+    expect(left.some(x=>x.status==="cancelled")).toBe(true);
+    expect(await make("staging","0",null).sellerOrders.list(sellerOne,store)).toEqual({items:left});
+    await expect(make("production").sellerOrders.list(sellerOne,store)).rejects.toMatchObject({code:"DEPENDENCY_UNAVAILABLE"});
+    await expect(sellerOrders.list(sellerOne,"bad-id")).rejects.toMatchObject({code:"VALIDATION_FAILED"});
+    await expect(sellerOrders.list(one,store)).rejects.toMatchObject({code:"FORBIDDEN"});
+    await expect(sellerOrders.list(sellerOne,store2)).rejects.toMatchObject({code:"FORBIDDEN"});
+    await expect(sellerOrders.list(sellerTwo,store)).rejects.toMatchObject({code:"FORBIDDEN"});
+    await ctx.db.query("UPDATE store_members SET revoked_at=now() WHERE store_id=$1 AND user_id=$2",[store2,b]);
+    await expect(sellerOrders.list(sellerTwo,store2)).rejects.toMatchObject({code:"FORBIDDEN"});
+    await ctx.db.query("UPDATE products SET title='Renamed public title' WHERE id=$1",[product]);
+    await ctx.db.query("UPDATE variants SET sku='RENAMED' WHERE id=$1",[variant]);
+    expect((await sellerOrders.list(sellerOne,store)).items.find(x=>x.id===leftParcel!.id)?.lines).toEqual(leftParcel!.lines);
+    await ctx.db.query("UPDATE products SET title='Test Product' WHERE id=$1",[product]);
+    await ctx.db.query("UPDATE variants SET sku='ONE' WHERE id=$1",[variant]);
     await ctx.db.query("UPDATE staging_order_groups SET created_at=now()-interval '10 minutes', reservation_expires_at=now()-interval '1 minute' WHERE id=$1",[order.orderId]);
     expect((await orders.list(one)).items.find(x=>x.orderId===order.orderId)).toMatchObject({orderId:order.orderId,status:"unpaid_staging"});
     expect(await stock()).toEqual({stock:1,reserved:1});
     const sweeps = await Promise.all([orders.releaseExpired(),orders.releaseExpired()]);
     expect(sweeps.reduce((a,b)=>a+b,0)).toBe(1);
     expect(await orders.get(one,order.orderId)).toMatchObject({status:"expired"});
+    expect((await sellerOrders.list(sellerOne,store)).items.find(x=>x.id===leftParcel!.id)?.status).toBe("expired");
     expect(await stock()).toEqual({stock:1,reserved:0});
     expect(await stock(variant2)).toEqual({stock:3,reserved:0});
     await cart.remove(one,variant2);

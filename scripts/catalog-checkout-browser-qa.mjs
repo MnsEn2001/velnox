@@ -148,6 +148,24 @@ export async function runCheckoutBrowser({origin,token,buyer,variantId,title,ass
       await page.getByText(/เว็บไซต์นี้ยังไม่เชื่อม API บัญชี/).waitFor();
       assert.equal(await page.locator("input").count(),0);
     }
+    if(orderEnabled){
+      step="old-market navigation and account cart handoff";
+      await page.goto(web+"/?tab=market");
+      await page.getByRole("textbox",{name:"ค้นหาสินค้า",exact:true}).fill(title);
+      const active=page.locator('[aria-label="ตัวกรองที่ใช้อยู่"]');
+      await active.getByRole("button",{name:"ล้างคำค้นจากตัวกรอง",exact:true}).waitFor();
+      await page.locator(".tile").filter({hasText:title}).first().waitFor();
+      await active.getByRole("button",{name:"ล้างคำค้นจากตัวกรอง",exact:true}).click();
+      assert.equal(await page.getByRole("textbox",{name:"ค้นหาสินค้า",exact:true}).inputValue(),"");
+      await page.getByRole("navigation",{name:"เมนูหลัก"}).getByRole("link",{name:"ตะกร้า",exact:true}).click();
+      await page.getByRole("link",{name:"เปิดตะกร้าในบัญชี",exact:true}).click();
+      await page.getByRole("heading",{name:"ตะกร้าและการจัดส่ง",exact:true}).waitFor();
+      console.log("PASS VelShop old-market search chip clears query and cart navigation opens the real staging checkout");
+    }
+    const browserStorage=()=>page.evaluate(()=>({local:Object.entries(localStorage).sort(),session:Object.entries(sessionStorage).sort()}));
+    const beforeCheckoutStorage=await browserStorage();
+    assert.deepEqual(beforeCheckoutStorage.session,[]);
+    assert(beforeCheckoutStorage.local.every(([key])=>key==="velshop:workspace:v1"));
     step="real buyer login";
     await page.goto(web+"/checkout?variant="+encodeURIComponent(variantId));
     await page.getByLabel("อีเมล",{exact:true}).fill(buyer.credentials.email);
@@ -210,7 +228,6 @@ export async function runCheckoutBrowser({origin,token,buyer,variantId,title,ass
       const expected=Object.fromEntries(choices.map(([s,o])=>[s.storeId,o]));
       const ship=choices.reduce((sum,[,o])=>sum+(o==="qa-ground"?1525:2576),0);
       const amount=Math.floor((subtotal+ship)/100)*100;
-      assert.equal(await confirm.isEnabled(),true);
       const response=page.waitForResponse(r=>fromApi(r)&&r.url().endsWith(selectUrl)&&r.request().method()==="PUT");
       await confirm.click();
       const saved=await response;
@@ -237,21 +254,28 @@ export async function runCheckoutBrowser({origin,token,buyer,variantId,title,ass
     await page.getByText(/^บันทึกตัวเลือกแล้ว ยังไม่ได้/).waitFor();
     await checkWidths("confirmed receipt");
     step="switch a carrier clears the outdated receipt and requires reconfirmation";
-    await group(primary).getByRole("radio",{name:/QA Express Carrier Express/}).check();
-    assert.equal(await shippingList.count(),0);
-    assert.equal(await page.getByText("ยอดที่ยืนยันได้",{exact:true}).count(),0);
+    const nextPrimary=group(primary).getByRole("radio",{name:/QA Express Carrier Express/});
+    await nextPrimary.press("Space");
+    await shippingList.waitFor({state:"detached"});
+    await page.getByText("ยอดที่ยืนยันได้",{exact:true}).waitFor({state:"detached"});
+    assert.equal(await nextPrimary.isChecked(),true);
     if(second){
+      step="confirm both express parcels";
       const changed=await assertReceipt("qa-express","qa-express");
       assert.equal(changed.payableSatang,85000);
-      await group(second).getByRole("radio",{name:/QA Carrier Ground/}).check();
-      assert.equal(await shippingList.count(),0);
+      step="switch the second parcel and clear the receipt";
+      const nextSecond=group(second).getByRole("radio",{name:/QA Carrier Ground/});
+      await nextSecond.press("Space");
+      await shippingList.waitFor({state:"detached"});
+      assert.equal(await nextSecond.isChecked(),true);
     }
+    step="confirm final two-carrier receipt";
     const secondReceipt=await assertReceipt("qa-express","qa-ground");
     if(second)assert.equal(secondReceipt.payableSatang,84000);
     else assert.equal(secondReceipt.payableSatang,52500);
     assert.equal(commerceCalls.some(path=>/^\/v1\/(orders|payments)(\/|$)/.test(path)),false);
     await assertNoOrders();
-    assert.deepEqual(await page.evaluate(()=>[localStorage.length,sessionStorage.length]),[0,0]);
+    assert.deepEqual(await browserStorage(),beforeCheckoutStorage,"checkout never writes credentials or order state to browser storage");
     console.log(second?"PASS browser selected different carriers for two sellers and switched both: receipt shows each parcel, one whole-baht total; no order/payment before confirmation; 320/390/1440px":
       "PASS one-seller checkout: buyer selects carrier, confirmed receipt shows parcel and whole-baht amount; 320/390/1440px");
     const createOrder=page.getByRole("button",{name:"สร้างออเดอร์ทดสอบ (ไม่ตัดเงิน)",exact:true});

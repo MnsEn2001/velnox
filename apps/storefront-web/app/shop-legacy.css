@@ -132,3 +132,10 @@
 .legacy-shop .order-history>li>div{min-width:0}
 .legacy-shop .order-history :is(time,small){display:block;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}
 .legacy-shop .order-history b{color:var(--price-ink);flex:none;line-height:1.3}
+
+.legacy-shop .search .search-clear{width:33px}
+.legacy-shop .search-clear svg,.legacy-shop .active-filters svg{width:15px;height:15px;flex:none}
+.legacy-shop .active-filters{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 11px}
+.legacy-shop .active-filters button{display:inline-flex;align-items:center;gap:6px;max-width:100%;text-align:left;overflow-wrap:anywhere;background:#ecfdf5;border:1px solid #bbebda;color:#065f46;border-radius:100px;padding:6px 10px;min-height:40px;font:inherit;font-size:.83rem}
+.legacy-shop .account-basket{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#ecfdf5;border:1px solid #bbebda;padding:14px;border-radius:12px;margin:10px 0 18px}
+.legacy-shop .account-basket p{margin:4px 0 0;color:#475569;font-size:.9rem}
