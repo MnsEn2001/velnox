@@ -49,7 +49,7 @@ async function run() {
     const sample = items.find(p => p.title.includes("Metro Carry"));
     assert.ok(sample && sample.available);
     assert.equal(new URL(sample.imageUrl).origin,api);
-    const tile = page.getByRole("button", {name:new RegExp(sample.title.split(" ")[0])});
+    const tile = page.locator(".grid").getByRole("button", {name:new RegExp(sample.title.split(" ")[0])});
     const dialog = page.getByRole("dialog", {name:sample.title, exact:true});
     const search = page.getByRole("textbox", {name:"ค้นหาสินค้า"});
     for (const [width,height] of sizes) {
@@ -60,6 +60,12 @@ async function run() {
       await page.waitForFunction(url => Array.from(document.querySelectorAll(".tile img")).some(img=>img.src===url&&img.complete&&img.naturalWidth>0), sample.imageUrl);
       assert(await page.locator("html").evaluate(fits), "page overflow at " + width);
       assert(await search.isVisible());
+      assert(await page.getByRole("navigation",{name:"หมวดสินค้า"}).isVisible());
+      assert(await page.getByRole("button",{name:/เปิดสินค้าแนะนำ/}).isVisible());
+      if(process.env.VELNOX_QA_CAPTURE_DIR&&[390,1440].includes(width)) {
+        await page.evaluate(()=>window.scrollTo(0,0));
+        await page.screenshot({path:path.join(process.env.VELNOX_QA_CAPTURE_DIR,"velshop-"+width+".png"),animations:"disabled"});
+      }
       const product = page.waitForResponse(r => r.url() === api + "/v1/catalog/products/" + sample.id && r.ok());
       await tile.click();
       const {variants} = await (await product).json();
@@ -111,9 +117,29 @@ async function run() {
     await page.getByText("ไม่พบสินค้าในหมวดหรือคำค้นนี้",{exact:true}).waitFor();
     await search.fill("Metro Carry");
     await tile.waitFor();
+    const emptyCategory=page.waitForResponse(r=>r.url().startsWith(api+"/v1/catalog/products?")&&
+      new URL(r.url()).searchParams.get("category")==="home"&&
+      new URL(r.url()).searchParams.get("q")==="Metro Carry"&&r.ok());
+    await page.getByRole("button",{name:"บ้านและไลฟ์สไตล์",exact:true}).click();
+    assert.deepEqual((await (await emptyCategory).json()).items,[]);
+    await page.getByRole("button",{name:"ล้างตัวกรอง",exact:true}).click();
+    await tile.waitFor();
+    const homeCategory=page.waitForResponse(r=>r.url().startsWith(api+"/v1/catalog/products?")&&
+      new URL(r.url()).searchParams.get("category")==="home"&&
+      !new URL(r.url()).searchParams.has("q")&&r.ok());
+    await page.getByRole("button",{name:"บ้านและไลฟ์สไตล์",exact:true}).click();
+    const homes=(await (await homeCategory).json()).items;
+    assert(homes.length>=2&&homes.every(x=>x.category==="home"));
+    await page.locator(".grid .tile").first().waitFor();
+    assert.equal(await tile.count(),0);
+    await page.getByLabel("จัดเรียงสินค้า").selectOption("high");
+    const mostExpensive=[...homes].sort((a,b)=>b.priceSatang-a.priceSatang)[0];
+    assert((await page.locator(".grid .tile").first().innerText()).includes(mostExpensive.title));
+    await page.getByRole("button",{name:"ทั้งหมด",exact:true}).click();
+    await tile.waitFor();
     assert.deepEqual(writes,[]);
     assert.deepEqual(pageErrors,[]);
-    console.log("PASS: product deep link, clipboard, reload, browser history, unavailable product, live search, CORS and closed account/checkout");
+    console.log("PASS: product links, browser history, live search, server-side category filters, price sorting, CORS and closed account/checkout");
   } finally { await browser.close(); }
 }
 run().catch(e=>{console.error(e);process.exitCode=1;});
