@@ -28,15 +28,29 @@ export function constantTimeEquals(a: string, b: string): boolean {
   return timingSafeEqual(bufA, bufB);
 }
 
+const issuerAuthRoutes = new Set([
+  "/v1/auth/register",
+  "/v1/auth/login",
+  "/v1/auth/mfa/verify",
+  "/v1/auth/refresh",
+  "/v1/auth/logout",
+]);
+
+export function permitsIssuerAuthRequest(method: string, originalUrl: string): boolean {
+  return method === "POST" && issuerAuthRoutes.has(originalUrl);
+}
+
 /**
  * origin ตรวจ service credential ที่ gateway แนบมา และปฏิเสธ request ที่ไม่ผ่าน gateway
  * health endpoints เปิดให้ probe ได้โดยไม่ต้องมี credential
  */
 export class GatewayAuthMiddleware implements NestMiddleware {
   private readonly expectedToken: string;
+  private readonly issuerOnly: boolean;
 
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
     this.expectedToken = config.gatewayServiceToken;
+    this.issuerOnly = config.authIssuerOnly === true;
   }
 
   use(req: RequestWithContext, res: Response, next: NextFunction): void {
@@ -46,6 +60,15 @@ export class GatewayAuthMiddleware implements NestMiddleware {
       res.status(401).json({
         code: "UNAUTHENTICATED",
         message: "request must come through the Velnox gateway",
+        requestId: req.requestId,
+        fieldErrors: [],
+      });
+      return;
+    }
+    if (this.issuerOnly && !permitsIssuerAuthRequest(req.method, req.originalUrl)) {
+      res.status(404).json({
+        code: "NOT_FOUND",
+        message: "not found",
         requestId: req.requestId,
         fieldErrors: [],
       });

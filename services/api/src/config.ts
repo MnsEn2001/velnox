@@ -12,6 +12,7 @@ export interface AppConfig {
   checkoutStagingShippingOffers?: string;
   checkoutStagingOrders?: boolean;
   authIssuerRateLimits?: {password:number;session:number;logout:number};
+  authIssuerOnly?: boolean;
   accessTokenTtlSeconds: number;
   refreshTokenTtlSeconds: number;
 }
@@ -58,6 +59,13 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     session:budget("AUTH_ISSUER_SESSION_LIMIT",120),
     logout:budget("AUTH_ISSUER_LOGOUT_LIMIT",120),
   }:undefined;
+  const only=env.AUTH_ISSUER_ONLY;
+  if(only!==undefined&&only!=="0"&&only!=="1")
+    throw new ConfigError("AUTH_ISSUER_ONLY must be 0 or 1");
+  const authIssuerOnly=only==="1";
+  if(authIssuerOnly&&(appEnv!=="staging"||!authIssuerRateLimits||!mfaEncryptionKey||
+      env.CHECKOUT_STAGING_ORDERS==="1"||env.CHECKOUT_STAGING_SHIPPING_OFFERS||env.STRIPE_SECRET_KEY))
+    throw new ConfigError("Issuer-only requires staging, dedicated MFA and rate limits, without commerce credentials or settings");
   return {
     appEnv,
     port,
@@ -68,6 +76,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     checkoutStagingShippingOffers: env.CHECKOUT_STAGING_SHIPPING_OFFERS,
     checkoutStagingOrders: env.CHECKOUT_STAGING_ORDERS === "1",
     authIssuerRateLimits,
+    authIssuerOnly,
     accessTokenTtlSeconds: 15 * 60,
     refreshTokenTtlSeconds: 30 * 24 * 60 * 60,
   };

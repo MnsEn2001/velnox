@@ -1,0 +1,36 @@
+name: Velnox private issuer container
+on:
+  push:
+    branches: [cloudflare-staging]
+    paths:
+      - '.github/workflows/velnox-private-issuer.yml'
+      - 'infrastructure/containers/api.Dockerfile'
+      - 'infrastructure/containers/api.Dockerfile.dockerignore'
+      - 'scripts/smoke-private-issuer-container.mjs'
+      - 'scripts/verify-private-issuer-container.sh'
+      - 'services/api/**'
+      - 'packages/business-core/**'
+      - 'packages/database/src/migrate.mjs'
+      - 'database/**'
+      - 'pnpm-lock.yaml'
+      - 'package.json'
+      - 'pnpm-workspace.yaml'
+      - 'tsconfig.base.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: velnox-private-issuer-staging
+  cancel-in-progress: true
+
+jobs:
+  isolate-and-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build and test against disposable PostgreSQL with no published ports
+        run: VELNOX_QA_PRIVATE_ISSUER=1 bash scripts/verify-private-issuer-container.sh
