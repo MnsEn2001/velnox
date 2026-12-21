@@ -416,6 +416,140 @@ paths:
         '403': {description: Active moderator grant and verified MFA required, no own-store review}
         '404': {description: Product does not exist}
         '409': {description: Store not approved or product no longer pending review}
+  /v1/buyer/inquiries:
+    get:
+      operationId: buyerInquiryList
+      description: Private staging only. Requires the existing trusted gateway and active bearer session.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: List succeeded; response is private and not cached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InquiryList'
+        '401': {description: Trusted gateway or active session missing}
+        '403': {description: Buyer role required}
+        '404': {description: Disabled or requested resource unavailable to this participant}
+    post:
+      operationId: buyerInquiryStart
+      description: Private staging only. Requires the existing trusted gateway and active bearer session.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InquiryStartInput'
+      responses:
+        '201':
+          description: Start succeeded; response is private and not cached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InquirySent'
+        '400': {description: Invalid message payload}
+        '401': {description: Trusted gateway or active session missing}
+        '403': {description: Buyer role required}
+        '404': {description: Disabled or requested resource unavailable to this participant}
+  /v1/buyer/inquiries/{threadId}:
+    parameters:
+      - {name: threadId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: buyerInquiryGet
+      description: Private staging only. Requires the existing trusted gateway and active bearer session.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Get succeeded; response is private and not cached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InquiryDetail'
+        '401': {description: Trusted gateway or active session missing}
+        '403': {description: Buyer role required}
+        '404': {description: Disabled or requested resource unavailable to this participant}
+  /v1/buyer/inquiries/{threadId}/messages:
+    parameters:
+      - {name: threadId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: buyerInquiryReply
+      description: Private staging only. Requires the existing trusted gateway and active bearer session.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InquiryReplyInput'
+      responses:
+        '201':
+          description: Reply succeeded; response is private and not cached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InquirySent'
+        '400': {description: Invalid message payload}
+        '401': {description: Trusted gateway or active session missing}
+        '403': {description: Buyer role required}
+        '404': {description: Disabled or requested resource unavailable to this participant}
+  /v1/seller/stores/{storeId}/inquiries:
+    parameters:
+      - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: sellerInquiryList
+      description: Private staging only. Requires the existing trusted gateway and active bearer session.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: List succeeded; response is private and not cached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InquiryList'
+        '401': {description: Trusted gateway or active session missing}
+        '404': {description: Disabled or requested resource unavailable to this participant}
+  /v1/seller/stores/{storeId}/inquiries/{threadId}:
+    parameters:
+      - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: threadId, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: sellerInquiryGet
+      description: Private staging only. Requires the existing trusted gateway and active bearer session.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Get succeeded; response is private and not cached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InquiryDetail'
+        '401': {description: Trusted gateway or active session missing}
+        '404': {description: Disabled or requested resource unavailable to this participant}
+  /v1/seller/stores/{storeId}/inquiries/{threadId}/messages:
+    parameters:
+      - {name: storeId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: threadId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: sellerInquiryReply
+      description: Private staging only. Requires the existing trusted gateway and active bearer session.
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InquiryReplyInput'
+      responses:
+        '201':
+          description: Reply succeeded; response is private and not cached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InquirySent'
+        '400': {description: Invalid message payload}
+        '401': {description: Trusted gateway or active session missing}
+        '404': {description: Disabled or requested resource unavailable to this participant}
   /v1/buyer/account:
     get:
       operationId: buyerAccountGet
@@ -1199,6 +1333,58 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    InquiryThread:
+      type: object
+      required: [id, productId, productTitle, updatedAt]
+      properties:
+        id: {type: string, format: uuid}
+        productId: {type: string, format: uuid}
+        productTitle: {type: string}
+        updatedAt: {type: string, format: date-time}
+    InquiryMessage:
+      type: object
+      required: [id, sender, text, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        sender: {type: string, enum: [buyer, seller]}
+        text: {type: string, minLength: 1, maxLength: 1000}
+        createdAt: {type: string, format: date-time}
+    InquiryList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/InquiryThread'}
+    InquiryDetail:
+      type: object
+      required: [thread, messages]
+      properties:
+        thread: {$ref: '#/components/schemas/InquiryThread'}
+        messages:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/InquiryMessage'}
+    InquirySent:
+      type: object
+      required: [thread, message]
+      properties:
+        thread: {$ref: '#/components/schemas/InquiryThread'}
+        message: {$ref: '#/components/schemas/InquiryMessage'}
+    InquiryStartInput:
+      type: object
+      additionalProperties: false
+      required: [productId, text]
+      properties:
+        productId: {type: string, format: uuid}
+        text: {type: string, minLength: 1, maxLength: 1000}
+    InquiryReplyInput:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 1000}
     CheckoutDestination:
       description: Postal routing summary only. Neither street nor recipient is returned.
       type: object

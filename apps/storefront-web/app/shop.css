@@ -178,3 +178,13 @@ body:has(.velshop){margin:0}
   .velshop .shop-footer{padding-bottom:calc(80px + env(safe-area-inset-bottom))}
 }
 @media(max-width:440px){.velshop .workspace-shortcuts{grid-template-columns:1fr}}
+.velshop .inquiry-product{margin-top:12px}
+.velshop .inquiry-product .inquiry-card{margin-top:9px}
+.velshop .inquiry-form{display:grid;gap:6px;margin-top:8px}
+.velshop .inquiry-form textarea{display:block;width:100%;min-height:80px;margin-top:5px;padding:8px;resize:vertical;font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:8px}
+.velshop .inquiry-send{justify-self:start;background:var(--mint)}
+.velshop .inquiry-messages{padding:0;list-style:none;display:grid;gap:8px}
+.velshop .inquiry-messages li{max-width:95%;width:fit-content;min-width:0;padding:8px 12px;background:#f0f3f1;border-radius:10px;overflow-wrap:anywhere}
+.velshop .inquiry-messages li[data-sender=buyer]{margin-left:auto;background:var(--mint)}
+.velshop .inquiry-messages span{font-size:.76rem;color:var(--muted)}
+.velshop .inquiry-messages p{color:var(--ink);white-space:pre-wrap;margin:4px 0 0}

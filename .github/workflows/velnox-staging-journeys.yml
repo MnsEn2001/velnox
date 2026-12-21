@@ -58,4 +58,7 @@ jobs:
         run: VELNOX_QA_BROWSER_PHOTOS=1 bash scripts/verify-buyer-edge-local.sh
       - name: Run seller, company and unpaid-order browser gate
         if: matrix.journey == 'commerce'
-        run: VELNOX_QA_ROLE_BROWSER=1 bash scripts/verify-commerce-local.sh
+        run: VELNOX_QA_ROLE_BROWSER=1 VELNOX_QA_INQUIRY_BROWSER=1 bash scripts/verify-commerce-local.sh
+      - name: Check private inquiry permissions using independent accounts
+        if: matrix.journey == 'commerce'
+        run: bash scripts/verify-inquiry-local.sh

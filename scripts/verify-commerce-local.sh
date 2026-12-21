@@ -32,7 +32,7 @@ JS
 export NEXT_TELEMETRY_DISABLED=1
 # Overridden explicitly; copying a shell with a real DSN never sends it to the harness.
 unset DATABASE_URL DATABASE_URL_POOLED TEST_DATABASE_URL APP_ENV JWT_SECRET MFA_ENCRYPTION_KEY GATEWAY_SERVICE_TOKEN CHECKOUT_STAGING_ORDERS CHECKOUT_STAGING_SHIPPING_OFFERS STRIPE_SECRET_KEY
-unset NEXT_PUBLIC_VELNOX_BUYER_ACCOUNT VELNOX_QA_BUYER_ACCOUNT
+unset NEXT_PUBLIC_VELNOX_BUYER_ACCOUNT VELNOX_QA_BUYER_ACCOUNT NEXT_PUBLIC_VELNOX_BUYER_INQUIRIES
 unset NEXT_PUBLIC_VELNOX_STAGING_ORDERS NEXT_PUBLIC_VELNOX_COMMERCE_API_ORIGIN NEXT_PUBLIC_VELNOX_DEMO
 unset VELNOX_QA_BROWSER VELNOX_QA_STAGING_ORDER VELNOX_QA_CHECKOUT VELNOX_QA_CHECKOUT_OUT
 export NEXT_PUBLIC_VELNOX_API_ORIGIN=https://public-checkout-qa.invalid
@@ -60,7 +60,7 @@ echo "1/$steps: compile the API and validate its contract"
 pnpm run typecheck
 pnpm run openapi:check
 pnpm --filter @velnox/api build
-node --test apps/storefront-web/app/checkout/client.test.mjs
+node --test apps/storefront-web/app/checkout/client.test.mjs apps/storefront-web/app/shop-inquiries.test.mjs apps/storefront-web/app/shop-workspace.test.mjs
 pnpm --filter @velnox/api exec vitest run src/payments
 
 echo "2/$steps: PostgreSQL integration (fresh independent database)"
@@ -74,8 +74,12 @@ DATABASE_URL="$base/velnox_quotes" pnpm run migrate
 TEST_DATABASE_URL="$base/velnox_quotes" VELNOX_QA_CHECKOUT_BROWSER=1 VELNOX_QA_ORDER_BROWSER=0 node --import tsx scripts/catalog-role-http-smoke.mjs
 
 echo "4/$steps: explicit unpaid staging order, reserve once, cancel and restore stock"
+if [[ "${VELNOX_QA_INQUIRY_BROWSER:-0}" == 1 ]]; then
+  export NEXT_PUBLIC_VELNOX_API_ORIGIN="https://localhost:$VELNOX_QA_CHECKOUT_HTTPS_PORT"
+fi
 NEXT_PUBLIC_VELNOX_COMMERCE_API_ORIGIN="https://127.0.0.1:$VELNOX_QA_CHECKOUT_HTTPS_PORT" \
-NEXT_PUBLIC_VELNOX_BUYER_ACCOUNT=1 NEXT_PUBLIC_VELNOX_STAGING_ORDERS=1 pnpm --filter @velnox/storefront-web build
+NEXT_PUBLIC_VELNOX_BUYER_ACCOUNT=1 NEXT_PUBLIC_VELNOX_BUYER_INQUIRIES="${VELNOX_QA_INQUIRY_BROWSER:-0}" NEXT_PUBLIC_VELNOX_STAGING_ORDERS=1 pnpm --filter @velnox/storefront-web build
+export NEXT_PUBLIC_VELNOX_API_ORIGIN=https://public-checkout-qa.invalid
 DATABASE_URL="$base/velnox_orders" pnpm run migrate
 TEST_DATABASE_URL="$base/velnox_orders" VELNOX_QA_CHECKOUT_BROWSER=0 VELNOX_QA_ORDER_BROWSER=1 VELNOX_QA_BUYER_ACCOUNT=1 node --import tsx scripts/catalog-role-http-smoke.mjs
 if [[ "${VELNOX_QA_ROLE_BROWSER:-0}" == 1 ]]; then

@@ -11,6 +11,7 @@ export interface AppConfig {
   mfaEncryptionKey?: string;
   checkoutStagingShippingOffers?: string;
   checkoutStagingOrders?: boolean;
+  stagingInquiries?: boolean;
   authIssuerRateLimits?: {password:number;session:number;logout:number};
   authIssuerOnly?: boolean;
   accessTokenTtlSeconds: number;
@@ -75,6 +76,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     mfaEncryptionKey,
     checkoutStagingShippingOffers: env.CHECKOUT_STAGING_SHIPPING_OFFERS,
     checkoutStagingOrders: env.CHECKOUT_STAGING_ORDERS === "1",
+    stagingInquiries: appEnv === "staging" && env.INQUIRIES_STAGING === "1",
     authIssuerRateLimits,
     authIssuerOnly,
     accessTokenTtlSeconds: 15 * 60,

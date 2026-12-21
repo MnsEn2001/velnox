@@ -9,13 +9,15 @@ import { CatalogModule } from "./catalog/catalog.module.js";
 import { CartModule } from "./cart/cart.module.js";
 import { CheckoutModule } from "./checkout/checkout.module.js";
 import { GatewayAuthMiddleware, RequestIdMiddleware, VelnoxExceptionFilter } from "./common/http.js";
+import { BuyerInquiryController, SellerInquiryController } from "./inquiry/inquiry.controller.js";
+import { InquiryService } from "./inquiry/inquiry.service.js";
 import { HealthController } from "./health/health.controller.js";
 import { SellerModule } from "./seller/seller.module.js";
 
 @Module({
   imports: [CoreModule, AuthModule, SellerModule, AdminModule, CatalogModule, CartModule, CheckoutModule],
-  controllers: [HealthController, BuyerAccountController],
-  providers: [BuyerAccountService, { provide: APP_FILTER, useClass: VelnoxExceptionFilter }],
+  controllers: [HealthController, BuyerAccountController, BuyerInquiryController, SellerInquiryController],
+  providers: [BuyerAccountService, InquiryService, { provide: APP_FILTER, useClass: VelnoxExceptionFilter }],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {

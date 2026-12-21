@@ -17,7 +17,7 @@ async function listen(server,port=0){
   return server.address().port;
 }
 
-export async function runCheckoutBrowser({origin,token,buyer,variantId,title,assertNoOrders,orderEnabled=false,assertOrder,primary,second}) {
+export async function runCheckoutBrowser({origin,token,buyer,variantId,title,assertNoOrders,orderEnabled=false,assertOrder,primary,second,inquiry}) {
   const port=Number(process.env.VELNOX_QA_CHECKOUT_HTTPS_PORT||"18453");
   if(!Number.isInteger(port)||port<1024||port>65535)throw new Error("invalid checkout QA HTTPS port");
   const key=await readFile(process.env.VELNOX_QA_HTTPS_KEY);
@@ -294,7 +294,41 @@ export async function runCheckoutBrowser({origin,token,buyer,variantId,title,ass
     await assertOrder(order.orderId,"cancelled");
     assert.equal(commerceCalls.filter(path=>path===orderRoute).length,1,"one browser create request");
     assert.equal(commerceCalls.some(path=>/(stripe|payment|provider)/i.test(path)),false);
-    assert.equal(allCalls.every(x=>x===web||x==="https://127.0.0.1:"+port),true,"no external provider requests");
+    if(inquiry) {
+      step="private buyer inquiry login";
+      await page.goto(web+"/account");
+      await page.getByLabel("อีเมล",{exact:true}).fill(buyer.credentials.email);
+      await page.getByLabel("รหัสผ่าน",{exact:true}).fill(buyer.credentials.password);
+      await page.getByRole("button",{name:"เข้าสู่ระบบ",exact:true}).click();
+      await page.getByRole("heading",{name:"โปรไฟล์และการแสดงผล"}).waitFor();
+      await page.getByRole("link",{name:"กลับหน้าร้าน",exact:true}).click();
+      step="buyer opens actual fixture product and sends to seller";
+      await page.locator(".tile").filter({hasText:title}).click();
+      const dialog=page.getByRole("dialog",{name:title,exact:true});
+      await dialog.getByRole("button",{name:"สอบถามร้านค้า"}).click();
+      const asked="ขอรายละเอียดสินค้าทดสอบ", reply="ร้านค้าอ่านและตอบกลับแล้ว";
+      await dialog.getByLabel("ข้อความถึงร้านค้า").fill(asked);
+      const send=page.waitForResponse(r=>fromApi(r)&&r.url().endsWith("/v1/buyer/inquiries")&&r.request().method()==="POST");
+      await dialog.getByRole("button",{name:"ส่งข้อความ",exact:true}).click();
+      const result=await send;
+      assert.equal(result.status(),201);
+      const {thread}=await result.json();
+      assert.equal(thread.productId,inquiry.productId);
+      await page.getByRole("heading",{name:"ข้อความ",exact:true,level:1}).waitFor();
+      await page.getByRole("button",{name:title,exact:true}).click();
+      await page.getByText(asked,{exact:true}).waitFor();
+      step="buyer reads seller reply from PostgreSQL";
+      await inquiry.reply(thread.id,reply);
+      await page.getByRole("button",{name:"รีเฟรชข้อความ",exact:true}).click();
+      await page.getByText(reply,{exact:true}).waitFor();
+      for(const width of [320,390,1440]){
+        await page.setViewportSize({width,height:820});
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      }
+      assert.equal(await page.evaluate(text=>JSON.stringify(localStorage).includes(text),asked),false);
+      console.log("PASS real browser buyer inquiry, authenticated seller reply, retrieval, widths 320/390/1440 and no message in localStorage");
+    }
+    assert.equal(allCalls.every(x=>x===web||x==="https://127.0.0.1:"+port||(inquiry&&x==="https://localhost:"+port)),true,"no external provider requests");
     console.log("PASS one real UI-created unpaid staging order, fresh status GET, cancel + reservation released, no payment/provider calls");
   } catch {
     throw new Error("checkout browser failed: "+step);
