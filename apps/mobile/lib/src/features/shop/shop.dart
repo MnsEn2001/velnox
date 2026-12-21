@@ -356,8 +356,28 @@ class _ShopHomeState extends State<ShopHome> {
     return Scaffold(
       appBar: AppBar(
           backgroundColor: Colors.white,
-          title: Image.asset(VelnoxTokens.horizontalLightLogoAsset,
-              width: 124, fit: BoxFit.contain, semanticLabel: "Velnox"),
+          titleSpacing: 10,
+          toolbarHeight: 58,
+          title: _page == 2
+              ? const Text("ตะกร้า")
+              : Row(children: [
+                  Semantics(
+                      label: "VelShop",
+                      child: Container(
+                          width: 40,
+                          height: 40,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                              color: VelnoxTokens.ink,
+                              borderRadius: BorderRadius.circular(12)),
+                          child: Image.asset(
+                              "assets/brand/velnox-mark-white-512.png",
+                              width: 23,
+                              height: 23,
+                              excludeFromSemantics: true))),
+                  const SizedBox(width: 8),
+                  Expanded(child: _toolbarSearch())
+                ]),
           actions: [
             if (!widget.catalogOnly &&
                 widget.preview &&
@@ -410,20 +430,6 @@ class _ShopHomeState extends State<ShopHome> {
         SliverPadding(
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
             sliver: SliverList.list(children: [
-              TextField(
-                  controller: _search,
-                  focusNode: _focus,
-                  onChanged: _updateSearch,
-                  maxLength: 80,
-                  decoration: const InputDecoration(
-                      counterText: "",
-                      hintText: "ค้นหาสินค้า",
-                      prefixIcon: Icon(Icons.search),
-                      filled: true,
-                      fillColor: Colors.white,
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.all(Radius.circular(12)),
-                          borderSide: BorderSide.none))),
               if (widget.catalogOnly)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
@@ -437,24 +443,14 @@ class _ShopHomeState extends State<ShopHome> {
                         style: TextStyle(
                             color: VelnoxTokens.warning, fontSize: 12))),
               if (_search.text.isEmpty) _hero(),
-              SizedBox(
-                  height: 60,
-                  child: ListView(scrollDirection: Axis.horizontal, children: [
-                    for (final c in _categories.entries)
-                      Padding(
-                          padding: const EdgeInsets.only(right: 7),
-                          child: ChoiceChip(
-                              selectedColor: _mint,
-                              label: Text(c.value),
-                              selected: _category == c.key,
-                              onSelected: (_) => setState(() {
-                                    _category = c.key;
-                                    if (widget.catalogOnly) {
-                                      _debounce?.cancel();
-                                      _products = _load(_search.text);
-                                    }
-                                  })))
-                  ])),
+              ...[
+                const Padding(
+                    padding: EdgeInsets.only(top: 16, bottom: 8),
+                    child: Text("หมวดสินค้า",
+                        style: TextStyle(
+                            fontSize: 17, fontWeight: FontWeight.w800))),
+                _quickCategories(),
+              ],
               Row(key: _catalog, children: [
                 Expanded(
                     child: Text(
@@ -507,8 +503,11 @@ class _ShopHomeState extends State<ShopHome> {
                   padding: const EdgeInsets.fromLTRB(14, 0, 14, 15),
                   sliver: SliverGrid.builder(
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount:
-                            MediaQuery.sizeOf(context).width >= 750 ? 4 : 2,
+                        crossAxisCount: MediaQuery.sizeOf(context).width < 400
+                            ? 2
+                            : MediaQuery.sizeOf(context).width < 600
+                                ? 3
+                                : 4,
                         crossAxisSpacing: 9,
                         mainAxisSpacing: 9,
                         childAspectRatio: .73),
@@ -561,23 +560,114 @@ class _ShopHomeState extends State<ShopHome> {
                   ));
             }),
       ]);
+  Widget _toolbarSearch() => SizedBox(
+      height: 42,
+      child: TextField(
+          controller: _search,
+          focusNode: _focus,
+          onChanged: _updateSearch,
+          maxLength: 80,
+          decoration: InputDecoration(
+              counterText: "",
+              contentPadding: EdgeInsets.zero,
+              hintText: "ค้นหาสินค้า",
+              prefixIcon: const Icon(Icons.search, size: 19),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: "ล้างคำค้น",
+                      onPressed: () {
+                        _search.clear();
+                        _updateSearch("");
+                      },
+                      icon: const Icon(Icons.close, size: 18)),
+              filled: true,
+              fillColor: const Color(0xFFF1F5F9),
+              border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(13),
+                  borderSide: BorderSide.none))));
+
+  Widget _quickCategories() {
+    const icons = <String, IconData>{
+      "": Icons.apps_outlined,
+      "fashion": Icons.checkroom_outlined,
+      "tech": Icons.devices_outlined,
+      "home": Icons.chair_outlined,
+      "beauty": Icons.spa_outlined
+    };
+    return SizedBox(
+        height: 92,
+        child: ListView(scrollDirection: Axis.horizontal, children: [
+          for (final c in _categories.entries)
+            Padding(
+                padding: const EdgeInsets.only(right: 5),
+                child: Semantics(
+                    selected: _category == c.key,
+                    button: true,
+                    child: InkWell(
+                        key: ValueKey("category-${c.key}"),
+                        borderRadius: BorderRadius.circular(13),
+                        onTap: () => setState(() {
+                              _category = c.key;
+                              if (widget.catalogOnly) {
+                                _debounce?.cancel();
+                                _products = _load(_search.text);
+                              }
+                            }),
+                        child: SizedBox(
+                            width: 78,
+                            child: Column(children: [
+                              Container(
+                                  width: 52,
+                                  height: 52,
+                                  decoration: BoxDecoration(
+                                      color: _category == c.key
+                                          ? _mint
+                                          : const Color(0xFFF1F5F9),
+                                      border: Border.all(
+                                          color: _category == c.key
+                                              ? const Color(0xFFA7F3D0)
+                                              : const Color(0xFFE2E8F0)),
+                                      borderRadius: BorderRadius.circular(14)),
+                                  child: Icon(icons[c.key],
+                                      color: VelnoxTokens.emeraldDark,
+                                      size: 23)),
+                              const SizedBox(height: 5),
+                              Text(c.value,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(fontSize: 11)),
+                            ]))))),
+        ]));
+  }
+
   Widget _hero() => ClipRRect(
       borderRadius: BorderRadius.circular(17),
       child: DecoratedBox(
           decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                  colors: [Color(0xFFEDF7F3), Color(0xFFEDF7F3)])),
+              gradient: LinearGradient(colors: [
+            Color(0xFF0F172A),
+            Color(0xFF064E3B),
+            Color(0xFF047857)
+          ])),
           child: Stack(children: [
-            const Positioned(
-                right: 12,
-                top: 6,
-                bottom: 0,
-                child: Align(
-                    child: Text("V",
-                        style: TextStyle(
-                            fontWeight: FontWeight.w900,
-                            fontSize: 126,
-                            color: Color(0x24309871))))),
+            Positioned(
+                right: -23,
+                top: -27,
+                child: Container(
+                    width: 138,
+                    height: 138,
+                    decoration: const BoxDecoration(
+                        shape: BoxShape.circle, color: Color(0x2D34D399)))),
+            Positioned(
+                bottom: -52,
+                left: -16,
+                child: Container(
+                    width: 118,
+                    height: 118,
+                    decoration: const BoxDecoration(
+                        shape: BoxShape.circle, color: Color(0x18FFFFFF)))),
             Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
@@ -586,17 +676,17 @@ class _ShopHomeState extends State<ShopHome> {
                     children: [
                       const Text("VELSHOP MARKETPLACE",
                           style: TextStyle(
-                              color: VelnoxTokens.emeraldDark,
+                              color: Color(0xFFA7F3D0),
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 1)),
                       const Text("ช้อปในแบบของคุณ",
                           style: TextStyle(
-                              color: VelnoxTokens.ink,
+                              color: Colors.white,
                               fontWeight: FontWeight.w900,
                               fontSize: 26)),
                       const Text("ค้นพบของที่ใช่ จากร้านค้าที่คุณเลือก",
-                          style: TextStyle(color: VelnoxTokens.emeraldDark)),
+                          style: TextStyle(color: Color(0xFFE2F8EE))),
                       const SizedBox(height: 9),
                       FilledButton(
                           style: FilledButton.styleFrom(

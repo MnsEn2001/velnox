@@ -13,7 +13,7 @@ void main() {
     await tester.pumpWidget(const ShopApp(preview: true, origin: ""));
     await tester.pumpAndSettle();
     expect(find.text("ช้อปในแบบของคุณ"), findsOneWidget);
-    await tester.tap(find.widgetWithText(ChoiceChip, "ไอที"));
+    await tester.tap(find.byKey(const ValueKey("category-tech")));
     await tester.pumpAndSettle();
     expect(find.text("Sound Loop หูฟังไร้สาย"), findsOneWidget);
     expect(find.text("Metro Carry กระเป๋าสะพาย"), findsNothing);
@@ -25,6 +25,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text("ตะกร้าของฉัน"), findsOneWidget);
     expect(find.text("ยอดสินค้า ฿899"), findsOneWidget);
+  });
+
+  testWidgets("inline search lives in the header and clear restores browse",
+      (tester) async {
+    await tester.pumpWidget(const ShopApp(preview: true, origin: ""));
+    await tester.pumpAndSettle();
+    final search = find.descendant(
+        of: find.byType(AppBar), matching: find.byType(TextField));
+    expect(search, findsOneWidget);
+    expect(find.byTooltip("ล้างคำค้น"), findsNothing);
+    await tester.enterText(search, "หัวข้อที่ไม่มีในแค็ตตาล็อก");
+    await tester.pumpAndSettle();
+    expect(find.text("ผลการค้นหา"), findsOneWidget);
+    await tester.tap(find.byTooltip("ล้างคำค้น"));
+    await tester.pumpAndSettle();
+    expect(find.text("ช้อปในแบบของคุณ"), findsOneWidget);
   });
 
   testWidgets("unconfigured live app never silently shows demo products",
@@ -87,7 +103,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
       expect(requests.last.queryParameters["q"], "เก้าอี้");
-      await tester.tap(find.widgetWithText(ChoiceChip, "บ้านและไลฟ์สไตล์"));
+      await tester.ensureVisible(find.byKey(const ValueKey("category-home")));
+      await tester.tap(find.byKey(const ValueKey("category-home")));
       await tester.pumpAndSettle();
       expect(requests.last.queryParameters["category"], "home");
       await tester.ensureVisible(find.text("เก้าอี้ทดสอบ"));

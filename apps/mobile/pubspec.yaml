@@ -21,5 +21,6 @@ flutter:
   # โลโก้จาก velnox-logo-pack ของเจ้าของเท่านั้น (ดู assets/brand/inventory.md)
   assets:
     - assets/brand/velnox-horizontal-light-1200.png
+    - assets/brand/velnox-mark-white-512.png
     - assets/shop/catalog.json
     - assets/shop/demo/
