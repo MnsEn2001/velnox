@@ -1,2 +1,0 @@
-# Domain routing (proposed, not registered)
-velnox.com storefront; seller/creator/admin/support.velnox.com dynamic Workers; business/docs.velnox.com Pages static; api.velnox.com gateway; auth.velnox.com identity routes; media.velnox.com approved media; live.velnox.com live UI; status.velnox.com public status; staging subdomains isolated. Use host-only secure cookies; no wildcard credentialed CORS. Mobile auth via PKCE and verified app links. Admin origin separate. DNS changes require owner approval and rollback record.

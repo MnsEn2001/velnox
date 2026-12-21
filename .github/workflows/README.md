@@ -1,2 +1,0 @@
-# Workflow implementation checklist
-Templates under infrastructure/ci are intentionally not active. Agent must implement and verify real package scripts before copying to .github/workflows. Required: PR checks, android-build, ios-build, web-deploy, workers-deploy, container-deploy, database-migrate, security-test, production-release. Use docs/16-ci-cd.md. Protect production environment; use least privilege and pin action SHAs.

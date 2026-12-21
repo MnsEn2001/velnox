@@ -1,2 +1,0 @@
-# API conventions
-Base /v1. JSON. Bearer or secure session depending on client; admin MFA. Error: {code,message,requestId,fieldErrors}. 400 validation, 401 auth, 403 permission, 404 missing, 409 conflict, 429 rate limit, 503 dependency outage. Cursor pagination. Idempotency-Key required on checkout/payment/refund/payout creation; same key + different body returns 409. Verify provider webhook raw body signature. Generate OpenAPI and client SDKs before integration.

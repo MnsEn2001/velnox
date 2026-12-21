@@ -1,7 +1,0 @@
-# Architecture v1.1 — Cloudflare-first
-Monorepo pnpm + Flutter; Neon PostgreSQL เป็น source of truth; NestJS modular monolith บน Node container สำหรับ compatibility baseline; Workers เป็น public API gateway และ runtime สำหรับ edge-native handlers. แยก business-core แบบ pure TypeScript เพื่อย้าย handler ไป Workers เมื่อ compatibility test ผ่านจริง ไม่สร้าง NestJS server ซ้ำสองชุด
-Next.js dynamic SSR ผ่าน OpenNext on Workers; Pages เฉพาะ static export เช่น business/docs; ห้าม deploy SSR เป็น static แล้วอ้างว่าทำงานครบ
-Cloudflare DNS/CDN/WAF/Turnstile, R2, Stream, Durable Objects, Queues, Cron, Hyperdrive. Redis managed + BullMQ บน persistent Node worker; Meilisearch managed หรือ container; FCM HTTP v1.
-Client → Cloudflare → gateway → NestJS/private authenticated origin → Neon. Worker-native SQL ใช้ Hyperdrive หรือ Neon serverless driver ตาม compatibility test; Node ใช้ pooled Neon URL; migration ใช้ direct URL. ห้าม cache checkout, stock หรือ balance เป็น authoritative data.
-แยก dev/staging/prod ทุก resource; production admin MFA, RBAC, Access เป็น defense in depth; API ตรวจ tenant ทุกครั้ง. API /v1, OpenAPI, TS/Dart clients, UTC/Asia Bangkok, UUID, cursor pagination, correlation ID.
-Transactional outbox + inbox dedupe; row locks สำหรับ stock; integer satang; retry bounded + DLQ; ไม่มี distributed transaction. Media direct upload signed URLs → quarantine → moderation → publish. ดู docs/14–20 สำหรับ deployment และ acceptance.
