@@ -3,14 +3,27 @@ import Link from "next/link";
 import {useRouter} from "next/navigation";
 import { useEffect, useState } from "react";
 import "./shop.css";
+import "./shop-legacy.css";
 import {productFromURL, productURL, shareProductURL} from "./product-link.mjs";
 import ShopInquiries from "./shop-inquiries.jsx";
 import {EMPTY_WORKSPACE, readWorkspace, screenFromUrl, screenUrl, writeWorkspace} from "./shop-workspace.mjs";
 import {commerceOrigin as safeCommerceOrigin} from "./checkout/client.mjs";
 
 const categories = [["","ทั้งหมด","grid"],["fashion","แฟชั่น","shirt"],["tech","ไอที","headphones"],["home","บ้านและไลฟ์สไตล์","home"],["beauty","บิวตี้","bottle"]];
-const icons={heart:"M20.8 4.6a5 5 0 0 0-7.1 0L12 6.3l-1.7-1.7a5 5 0 0 0-7.1 7.1l1.7 1.7L12 21l7.1-7.6 1.7-1.7a5 5 0 0 0 0-7.1z",user:"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2m11-13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",message:"M4 4h16v12H9l-5 4V4zm4 5h8m-8 3h5",settings:"M4 7h16M4 17h16M9 4v6m6 4v6",grid:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",shirt:"m4 6 4-3 2 2h4l2-2 4 3-3 5-2-1v11H9V10l-2 1z",headphones:"M3 14v-2a9 9 0 0 1 18 0v2m-18 0h4v6H3zm14 0h4v6h-4z",home:"m3 10 9-7 9 7v10h-6v-6H9v6H3z",bottle:"M9 3h6m-5 0v5l-3 3v10h10V11l-3-3V3M7 15h10",search:"M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15zm5.5-2 5 5",bag:"M5 8h14l2 13H3L5 8zm4 2V6a3 3 0 0 1 6 0v4",arrow:"M5 12h14m-5-5 5 5-5 5",close:"m6 6 12 12M18 6 6 18",link:"M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l2-2"};
+const icons={store:"M3 9l2-5h14l2 5v2a2 2 0 0 1-4 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2 2 0 0 1-4 0zm2 4v7h14v-7m-9 7v-5h4v5",trend:"m3 16 6-6 4 4 7-7m-5 0h5v5",cart:"M2 3h3l2.4 12h10.8l3-8H6M9 20h.01M17 20h.01",image:"M4 5h16v14H4zM7 15l3-3 3 3 2-2 2 2m-2-6h.01",heart:"M20.8 4.6a5 5 0 0 0-7.1 0L12 6.3l-1.7-1.7a5 5 0 0 0-7.1 7.1l1.7 1.7L12 21l7.1-7.6 1.7-1.7a5 5 0 0 0 0-7.1z",user:"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2m11-13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",message:"M4 4h16v12H9l-5 4V4zm4 5h8m-8 3h5",settings:"M4 7h16M4 17h16M9 4v6m6 4v6",grid:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",shirt:"m4 6 4-3 2 2h4l2-2 4 3-3 5-2-1v11H9V10l-2 1z",headphones:"M3 14v-2a9 9 0 0 1 18 0v2m-18 0h4v6H3zm14 0h4v6h-4z",home:"m3 10 9-7 9 7v10h-6v-6H9v6H3z",bottle:"M9 3h6m-5 0v5l-3 3v10h10V11l-3-3V3M7 15h10",search:"M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15zm5.5-2 5 5",bag:"M5 8h14l2 13H3L5 8zm4 2V6a3 3 0 0 1 6 0v4",arrow:"M5 12h14m-5-5 5 5-5 5",close:"m6 6 12 12M18 6 6 18",link:"M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l2-2"};
 function Icon({name}){return <svg className="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icons[name]}/></svg>;}
+const MARK_PATHS = [
+  "M219.21 195.5L222.39 201L235.09 179L151.38 34L33.97 34L111.63 168.5L114.8 174L127.5 152L72.08 56L138.67 56Z",
+  "M224.5 240.33L188.22 177.5L185.05 172L172.35 194L224.5 284.33L356.33 56L422.92 56L367.5 152L380.2 174L383.37 168.5L461.03 34L343.62 34Z",
+  "M212.95 344L236.05 344L322.65 194L309.95 172L306.78 177.5L224.5 320L148.77 188.84L171.77 149L131.36 79L105.95 79L109.13 84.5L146.37 149L123.37 188.84Z",
+  "M259.82 338.5L256.65 344L282.05 344L371.63 188.84L348.63 149L385.87 84.5L389.05 79L363.64 79L323.23 149L346.23 188.84Z",
+];
+
+function BrandMark(){return <svg viewBox="0 0 495 378" className="legacy-mark" fill="currentColor" aria-hidden="true">{MARK_PATHS.map(d=><path key={d} d={d}/>)}</svg>;}
+const bands=[["","ทุกช่วงราคา"],["under200","ต่ำกว่า ฿200"],["200-500","฿200 ถึงต่ำกว่า ฿500"],["500-1000","฿500 ถึงต่ำกว่า ฿1,000"],["1000plus","฿1,000 ขึ้นไป"]];
+function inBand(price,band){
+  switch(band){case "under200":return price<20000;case "200-500":return price>=20000&&price<50000;case "500-1000":return price>=50000&&price<100000;case "1000plus":return price>=100000;default:return true;}
+}
 const labels = { fashion: "แฟชั่น", tech: "ไอที", home: "บ้านและไลฟ์สไตล์", beauty: "บิวตี้" };
 const money = (satang) => new Intl.NumberFormat("th-TH",{style:"currency",currency:"THB",maximumFractionDigits:2,minimumFractionDigits:0}).format(satang/100);
 function thumb(x) {
@@ -56,6 +69,10 @@ export default function Shop({ apiOrigin, staging = false, commerceOrigin = "" }
   useEffect(()=>{if(workspace){try{setStorageAvailable(writeWorkspace(window.localStorage,workspace));}catch{setStorageAvailable(false);}}},[workspace]);
   const record=(old,kind,item)=>[{id:item.id,title:item.title,kind,at:Date.now()},...old.activity].slice(0,20);
   const [retry,setRetry] = useState(0);
+  const [announcement,setAnnouncement]=useState(0);
+  const [priceBand,setPriceBand]=useState("");
+  const [stockOnly,setStockOnly]=useState(false);
+  const [filtersOpen,setFiltersOpen]=useState(false);
   const [priceSort,setPriceSort] = useState("featured");
   useEffect(() => {
     if (!apiOrigin) return;
@@ -79,12 +96,13 @@ export default function Shop({ apiOrigin, staging = false, commerceOrigin = "" }
     },250);
     return ()=>{ clearTimeout(delay); clearTimeout(timeout); controller.abort(); };
   },[apiOrigin,query,category,retry]);
-  let visible=products.filter(x => !category || x.category===category);
+  let visible=products.filter(x=>(!category||x.category===category)&&(screen!=="market"||(inBand(x.priceSatang,priceBand)&&(!stockOnly||x.available===true))));
   if(priceSort!=="featured") {
     const direction=priceSort==="low" ? 1 : -1;
     visible=[...visible].sort((a,b)=>direction*(a.priceSatang-b.priceSatang));
   }
-  const featured=!category&&!query.trim()&&status==="ready"&&products.find(x=>x.available&&thumb(x));
+  const discovery=screen==="home"&&!query.trim()&&!category;
+  const featured=discovery&&status==="ready"?products.filter(x=>x.available&&thumb(x)).slice(0,6):[];
   const applyCategory=(value)=>{
     if(value===category)return;
     if(apiOrigin)setStatus("loading");
@@ -92,7 +110,7 @@ export default function Shop({ apiOrigin, staging = false, commerceOrigin = "" }
   };
   const resetCatalog=()=>{
     if((query||category)&&apiOrigin)setStatus("loading");
-    setQuery("");setCategory("");setPriceSort("featured");
+    setQuery("");setCategory("");setPriceSort("featured");setPriceBand("");setStockOnly(false);setAnnouncement(0);
   };
   const lineKey=(x)=>x.variantId??x.id;
   const qty=cart.reduce((n,c)=>n+c.qty,0);
@@ -125,41 +143,67 @@ export default function Shop({ apiOrigin, staging = false, commerceOrigin = "" }
     });
     setFeedback("");
   };
-  const tabs=[["home","หน้าแรก","home"],["market","ตลาด","grid"],["messages","ข้อความ","message"],["cart","ตะกร้า","bag"],["profile","โปรไฟล์","user"]];
+  const tabs=[["home","หน้าแรก","home"],["market","ตลาด","store"],["messages","ข้อความ","message"],["cart","ตะกร้า","cart"],["profile","โปรไฟล์","user"]];
   const nav=<nav className="shop-nav" aria-label="เมนูหลัก">{tabs.map(([page,name,icon])=><a href={page==="home"?"/":"/?tab="+page} key={page} aria-current={screen===page||(page==="profile"&&["saved","settings"].includes(screen))?"page":undefined} onClick={e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();if(page==="home")resetCatalog();go(page);}}><Icon name={icon}/><span>{name}</span>{page==="cart"&&qty>0&&<small aria-label={qty+" ชิ้น"}>{Math.min(qty,99)}{qty>99?"+":""}</small>}</a>)}</nav>;
-  return <div className="velshop" data-compact={compact}>
-    <header><div className="head"><button className="brand" onClick={()=>{resetCatalog();go("home");}} aria-label="หน้าแรก VelShop"><img src="/velnox.svg" alt="Velnox"/></button><label className="search"><Icon name="search"/><input aria-label="ค้นหาสินค้า" placeholder="ค้นหาสินค้าใน VelShop" maxLength={80} value={query} onChange={e=>{if(!["home","market"].includes(screen))go("market");setQuery(e.target.value);if(apiOrigin)setStatus("loading");}}/></label><div className="head-actions">{showAccount&&<Link className="account-nav" href="/account">บัญชี</Link>}<button className="cart" onClick={()=>go("cart")}><Icon name="bag"/> ตะกร้า <b>{qty}</b></button></div></div>{nav}</header>
+  const openMarket=(e)=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();go("market");};
+  const updateQuery=e=>{if(!["home","market"].includes(screen))go("market");setQuery(e.target.value);if(apiOrigin)setStatus("loading");};
+  return <div className="velshop legacy-shop" data-compact={compact}>
+    <header><div className="head">
+      <button className="brand" type="button" onClick={()=>{resetCatalog();go("home");}} aria-label="หน้าแรก VelShop"><BrandMark/><span>Velnox</span></button>
+      {nav}
+      <form className="search" role="search" onSubmit={e=>{e.preventDefault();go("market");}}><input aria-label="ค้นหาสินค้า" placeholder="ค้นหาสินค้า" enterKeyHint="search" maxLength={80} value={query} onChange={updateQuery}/><button type="submit" aria-label="เปิดผลค้นหา"><Icon name="search"/></button></form>
+      <div className="head-actions">{showAccount&&<Link className="account-nav" href="/account">บัญชี</Link>}<button type="button" className="cart" aria-label="เปิดตะกร้า" onClick={()=>go("cart")}><Icon name="cart"/>{qty>0&&<b>{qty>99?"99+":qty}</b>}</button></div>
+    </div></header>
     <main>
       {staging && <div className="preview">ฐานทดสอบ · ข้อมูลตัวอย่างจาก Neon ไม่มีการสั่งซื้อจริง</div>}
       {!storageAvailable&&<p className="preview" role="status">เบราว์เซอร์นี้ไม่อนุญาตให้บันทึก การเปลี่ยนแปลงจะหายเมื่อปิดหรือโหลดหน้าใหม่</p>}
       {["profile","saved","settings","messages"].includes(screen)?<WorkspacePage {...{screen,go,showAccount,saved,activity,compact,resetOpen,setResetOpen,openProduct,toggleSaved}} onCompact={value=>setWorkspace(old=>({...old,compact:value}))} onReset={()=>{setWorkspace(EMPTY_WORKSPACE);setResetOpen(false);setFeedback("ล้างข้อมูลในเบราว์เซอร์นี้แล้ว");}} feedback={feedback} inquiries={showInquiries?<ShopInquiries origin={commerceOrigin} catalog={apiOrigin}/>:null}/>:screen==="cart"?<section className="basket"><button className="back" onClick={()=>go("market")}>‹ กลับไปตลาด</button><h1>ตะกร้าของฉัน</h1>{cart.length===0?<p>ยังไม่มีสินค้าในตะกร้า</p>:<><ul>{cart.map(x=><li key={lineKey(x)}><div><strong>{x.title}</strong>{x.sku&&<small className="basket-sku">รุ่น {x.sku}</small>}<p>{money(x.priceSatang)}</p></div><div className="quantity"><button aria-label={"ลดจำนวน "+x.title} onClick={()=>change(x,-1)}>−</button><span>{x.qty}</span><button aria-label={"เพิ่มจำนวน "+x.title} onClick={()=>change(x,1)}>+</button></div></li>)}</ul><p className="subtotal">ยอดสินค้าโดยประมาณ {money(cart.reduce((n,x)=>n+x.priceSatang*x.qty,0))}</p><p>ยังไม่เปิดสั่งซื้อ เมื่อเปิดแล้วคุณจะเลือกขนส่งได้เองก่อนชำระเงิน</p></>}</section>:<>
-      {screen==="market"&&<div className="workspace-heading market-heading"><p className="eyebrow">VELSHOP MARKETPLACE</p><h1>ตลาด</h1><p>ค้นหาสินค้า สำรวจหมวด และเปรียบเทียบราคา</p></div>}
-      {screen==="home"&&!query.trim()&&!category && <section className="hero" aria-labelledby="shop-title">
-        <div className="hero-copy">
-          <p className="eyebrow">VELSHOP MARKETPLACE</p>
-          <h1 id="shop-title">ช้อปในแบบของคุณ</h1>
-          <p>ของใช้ประจำวัน ไอที แฟชั่น และของแต่งบ้าน เลือกดูได้ในที่เดียว</p>
-          <div className="hero-actions"><a href="/?tab=market" onClick={e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();go("market");}}>เลือกดูสินค้า <Icon name="arrow"/></a></div>
-        </div>
-        {featured && <button type="button" className="hero-featured" aria-label={"เปิดสินค้าแนะนำ: "+featured.title} onClick={()=>openProduct(featured)}>
-          <img className="hero-featured-photo" src={thumb(featured)} alt="" fetchPriority="high"/>
-          <span className="feature-caption"><small>แนะนำจากแค็ตตาล็อก</small><strong>{featured.title}</strong><span>{money(featured.priceSatang)} <Icon name="arrow"/></span></span>
-        </button>}
-      </section>}
+      {screen==="market"&&<div className="workspace-heading market-heading"><p className="eyebrow">VelShop / ตลาด</p><h1>ตลาด</h1><p>ค้นหาสินค้า สำรวจหมวด และเปรียบเทียบราคา</p></div>}
+      {discovery&&<>
+        <section className="legacy-announcement" aria-label="ประกาศ VelShop" aria-roledescription="carousel">
+          <div aria-live="polite">
+            <p className="eyebrow">ประกาศจาก VelShop</p>
+            <h1>{announcement===0?"ช้อปในแบบของคุณ":"เปิดแค็ตตาล็อก VelShop"}</h1>
+            <p>{announcement===0?"ยินดีต้อนรับสู่ VelShop เลือกดูสินค้าได้ตามหมวดที่คุณสนใจ":status==="ready"?"สำรวจ "+products.length+" รายการจากแค็ตตาล็อกทดสอบ":"ค้นหาและเลือกดูสินค้าตามหมวดหมู่"}</p>
+            <a href="/?tab=market" onClick={openMarket}>ดูสินค้าทั้งหมด <Icon name="arrow"/></a>
+          </div>
+          <div className="legacy-dots">{[0,1].map(i=><button key={i} type="button" aria-label={"ประกาศ "+(i+1)} aria-pressed={announcement===i} onClick={()=>setAnnouncement(i)}/>)}</div>
+        </section>
+        <aside className="legacy-seller"><div><span className="seller-icon"><Icon name="store"/></span><span><strong>เปิดร้านกับ Velnox</strong><small>เว็บไซต์สำหรับผู้ขาย</small></span></div><a href="https://velseller.pages.dev/">ไปที่ VelSeller <Icon name="arrow"/></a></aside>
+      </>}
       <div className="category-toolbar">
-        <p className="eyebrow">สำรวจตามหมวด</p>
-        <nav className="categories" aria-label="หมวดสินค้า">{categories.map(([key,name,icon])=><button type="button" key={key} aria-pressed={key===category} onClick={()=>applyCategory(key)}><Icon name={icon}/>{name}</button>)}</nav>
+        <nav className="categories" aria-label="หมวดสินค้า">{categories.map(([key,name,icon])=><button type="button" key={key} aria-pressed={key===category} onClick={()=>{applyCategory(key);if(discovery&&key)go("market");}}>{key&&<Icon name={icon}/>} {name}</button>)}</nav>
       </div>
-      <section id="catalog" aria-label="รายการสินค้า"><div className="sectionhead"><div><p className="eyebrow">{query.trim()?"ผลการค้นหา":"แค็ตตาล็อก"}</p><h2>{query.trim()?query.trim():labels[category]||"เลือกดูสินค้า"}</h2>{status==="ready"&&<p className="section-meta">แสดง {visible.length} รายการ</p>}</div>
+      {featured.length>0&&<section className="legacy-featured" aria-label="สินค้าแนะนำ">
+        <div className="featured-heading"><div><h2><Icon name="trend"/> สินค้าแนะนำ</h2><p>เลือกจากแค็ตตาล็อก VelShop</p></div><a href="/?tab=market" onClick={openMarket}>ดูทั้งหมด <Icon name="arrow"/></a></div>
+        <div className="legacy-rail">{featured.map(item=><button type="button" key={item.id} aria-label={"เปิดสินค้าแนะนำ: "+item.title} onClick={()=>openProduct(item)}>
+          <img src={thumb(item)} alt="" loading="lazy"/><span><strong>{item.title}</strong><small>{money(item.priceSatang)}</small></span>
+        </button>)}</div>
+      </section>}
+      <div className={screen==="market"?"market-layout":undefined}>
+      {screen==="market"&&<aside className="market-filters">
+        <button type="button" className="filters-toggle" aria-expanded={filtersOpen} aria-controls="price-stock-panel" onClick={()=>setFiltersOpen(x=>!x)}><Icon name="settings"/> ตัวกรอง</button>
+        <div id="price-stock-panel" data-open={filtersOpen}>
+          <h2>ตัวกรองสินค้า</h2>
+          <fieldset><legend>ช่วงราคา</legend>{bands.map(([key,label])=><label key={key}><input type="radio" name="price-band" value={key} checked={key===priceBand} onChange={()=>setPriceBand(key)}/>{label}</label>)}</fieldset>
+          <label className="stock-only"><input type="checkbox" checked={stockOnly} onChange={e=>setStockOnly(e.target.checked)}/> แสดงเฉพาะสินค้าที่มีสต็อก</label>
+          <button className="filters-clear" type="button" onClick={()=>{setPriceBand("");setStockOnly(false);}}>รีเซ็ตตัวกรองราคาและสต็อก</button>
+        </div>
+      </aside>}
+      <section id="catalog" aria-label="รายการสินค้า"><div className="sectionhead"><div><p className="eyebrow">{query.trim()?"ผลการค้นหา":"แค็ตตาล็อก"}</p><h2>{query.trim()?query.trim():labels[category]||"สินค้าทั้งหมด"}</h2>{status==="ready"&&<p className="section-meta">แสดง {visible.length} รายการ</p>}</div>
         <select className="sort" aria-label="จัดเรียงสินค้า" value={priceSort} onChange={e=>setPriceSort(e.target.value)}>
           <option value="featured">แนะนำ</option><option value="low">ราคาต่ำไปสูง</option><option value="high">ราคาสูงไปต่ำ</option>
         </select>
       </div>
       {status==="loading" && <p role="status" className="empty">กำลังโหลดสินค้า…</p>}
       {(status==="error"||status==="missing") && <div className="empty" role="status"><p>{status==="error"?"ยังโหลดสินค้าไม่ได้":"ยังไม่ได้เชื่อม API แค็ตตาล็อก"}</p>{status==="error"&&<button onClick={()=>{setStatus("loading");setRetry(x=>x+1);}}>ลองใหม่</button>}</div>}
-      {status==="ready"&&visible.length===0&&<div className="empty"><p role="status">ไม่พบสินค้าในหมวดหรือคำค้นนี้</p>{(query||category)&&<button type="button" onClick={resetCatalog}>ล้างตัวกรอง</button>}</div>}
-      {status==="ready"&&visible.length>0&&<div className="grid">{visible.map(x=><button key={x.id} type="button" className="tile" onClick={()=>openProduct(x)}><div className="photo">{thumb(x)?<img src={thumb(x)} alt="" loading="lazy"/>:<div aria-hidden="true">V</div>}</div><div className="info"><small>{labels[x.category] || x.category || "สินค้าทั่วไป"}</small><strong>{x.title}</strong>{x.storeName&&<small>{x.storeName}</small>}<p>{money(x.priceSatang)}</p><small className="item-availability" data-available={x.available===true}>{x.available?"มีสินค้า":"สินค้าหมด"}</small></div></button>)}</div>}
-      </section></>}
+      {status==="ready"&&visible.length===0&&<div className="empty"><p role="status">ไม่พบสินค้าในหมวดหรือคำค้นนี้</p>{(query||category||priceBand||stockOnly)&&<button type="button" onClick={resetCatalog}>ล้างตัวกรอง</button>}</div>}
+      {status==="ready"&&visible.length>0&&<div className="grid">{visible.map(x=><article className="legacy-product" key={x.id}>
+        <button type="button" className="tile" onClick={()=>openProduct(x)}><div className="photo">{thumb(x)?<img src={thumb(x)} alt="" loading="lazy"/>:<Icon name="image"/>}</div><div className="info"><strong>{x.title}</strong><p>{money(x.priceSatang)}</p>{x.storeName&&<small>{x.storeName}</small>}<small className="item-availability" data-available={x.available===true}>{x.available?"มีสินค้า":"สินค้าหมด"}</small></div></button>
+        <button type="button" className="tile-save" aria-label={"รายการโปรด "+x.title} aria-pressed={saved.some(item=>item.id===x.id)} onClick={()=>toggleSaved(x)}><Icon name="heart"/></button>
+      </article>)}</div>}
+      {feedback&&!selected&&<p role="status" className="section-meta">{feedback}</p>}
+      </section></div></>}
     </main>
     <footer className="shop-footer"><strong>VelShop</strong>{!connectedCommerce&&<span>แค็ตตาล็อกสำหรับทดลองใช้งาน · ยังไม่เปิดสั่งซื้อหรือชำระเงิน</span>}{screen==="home"&&<a href="#catalog">ดูรายการสินค้า</a>}</footer>
     {selected&&<ProductDialog key={selected.id??"invalid"} item={selected} apiOrigin={apiOrigin} inquiry={showInquiries?product=><ShopInquiries origin={commerceOrigin} catalog={apiOrigin} product={product} onSent={()=>go("messages")}/>:null} onClose={()=>{clearProduct();setFeedback("");}} saved={saved.some(x=>x.id===selected.id)} onSave={toggleSaved} feedback={feedback} onAdd={(product)=>{if(connectedCommerce&&product.variantId){clearProduct();router.push("/checkout?variant="+encodeURIComponent(product.variantId));return;}if(change(product,1,{recordAdd:true}))go("cart");}} />}
